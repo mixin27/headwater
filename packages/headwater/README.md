@@ -5,7 +5,8 @@ cached data while it refreshes, keeps late responses from overwriting newer
 data, and reports honestly how each write ended.
 
 It works with any function that returns a `Future`. It needs no code generation,
-database or particular state management.
+database or particular state management. For widgets, see
+[headwater_flutter](https://pub.dev/packages/headwater_flutter).
 
 ## Quick start
 
@@ -92,6 +93,40 @@ client.revalidate(); // when the app resumes or the connection returns
 Watched data reloads right away. Other data reloads when next read. Pausing a
 stream subscription also pauses its polling.
 
+### Saving data on disk
+
+Give the client a store and the query a codec. After a restart the saved value
+shows at once, with or without a connection, and then refreshes as usual.
+
+```dart
+final client = DataClient(
+  config: ClientConfig(store: DriftCacheStore(database)),
+);
+
+final products = DataQuery<List<Product>>(
+  key: QueryKey(['products']),
+  fetcher: (context) => api.products(),
+  codec: JsonValueCodec(
+    schema: 'products',
+    toJson: (products) => [for (final p in products) p.toJson()],
+    fromJson: (json) => [
+      for (final p in json! as List<Object?>) Product.fromJson(p),
+    ],
+  ),
+);
+```
+
+[headwater_drift](https://pub.dev/packages/headwater_drift) has the store. It can
+also keep values in your app's own tables, with the `owner` of a query.
+
+- Values that cannot be read, for example after the format changed, are loaded
+  again. Raise the codec's `version` when you change the format, and pass
+  `upgrade` to keep old values.
+- If the disk fails or is slow, reads use the network instead.
+- `maxAge` counts the time the app was closed.
+- Data on disk is not encrypted. Use an encrypted database if you need that.
+- Close the client first, then the store's database.
+
 ### Loading many items at once
 
 ```dart
@@ -171,7 +206,8 @@ await client.changeScope(DataScope(tenant: 'shop7', principal: other.id));
 `changeScope` is immediate. Waiting reads fail with `ScopeChangedFailure`,
 streams end after an empty snapshot, and late responses for the old user are
 ignored. Unsent writes are rejected, and writes on their way become uncertain.
-The old user's values are removed unless you pass `purge: false`.
+The old user's values are removed from memory and disk unless you pass
+`purge: false`. Await it to be sure that the disk is done.
 
 Load data with the credentials that match `context.scope`.
 
@@ -190,8 +226,10 @@ the late result is still ignored.
 
 ## Good to know
 
-- Values and writes are kept in memory only, and are lost when the app stops.
-- Each client and each isolate has its own cache, requests and limits.
+- Values without a `codec` or `owner`, and all writes, are kept in memory only.
+  They are lost when the app stops.
+- Each client and each isolate has its own cache, requests and limits. Use one
+  client for each store.
 - Queries with equal keys must have the same type. If Dart infers the type from
   a `Future<void>` return, write it out: `fetchOnce<Product>(...)`.
 - Do not change a cached list or object. Every reader receives the same one.

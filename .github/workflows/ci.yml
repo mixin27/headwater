@@ -18,9 +18,9 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
-      - uses: dart-lang/setup-dart@v1
+      - uses: subosito/flutter-action@v2
         with:
-          sdk: stable
+          channel: stable
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -32,8 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dart-lang/setup-dart@v1
+      # Has Dart 3.10.0.
+      - uses: subosito/flutter-action@v2
         with:
-          sdk: 3.10.0
+          flutter-version: 3.38.0
       - run: dart pub get
       - run: dart run tool/check.dart --suite analyze --suite unit --suite consumer

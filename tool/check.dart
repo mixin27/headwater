@@ -12,26 +12,49 @@ typedef Step = Future<String?> Function();
 final root = Directory(p.dirname(p.dirname(p.fromUri(Platform.script))));
 final dart = Platform.resolvedExecutable;
 
+/// The Flutter command that this Dart SDK belongs to.
+final flutter = () {
+  final name = Platform.isWindows ? 'flutter.bat' : 'flutter';
+  final bin = p.join(p.dirname(dart), '..', '..', '..');
+  final own = p.normalize(p.join(bin, name));
+  return File(own).existsSync() ? own : name;
+}();
+
+/// Apps with their own dependencies, outside the workspace.
+const apps = ['examples/offline_catalog'];
+
 final suites = <String, Map<String, Step>>{
   'format': {
     'format': () =>
         run(['format', '--output=none', '--set-exit-if-changed', '.']),
   },
   'analyze': {
-    'analyze': () => run(['analyze', '--fatal-infos']),
+    'analyze': () => run([
+      'analyze',
+      '--fatal-infos',
+      'packages',
+      'tool',
+      'examples/cli_quickstart',
+    ]),
   },
   'boundaries': {'boundaries': () async => list(checkBoundaries(root))},
   'public-text': {'public text': () async => list(checkPublicText(root))},
   'unit': {
     for (final dir in testDirectories())
-      'unit ${p.basename(dir)}': () => run(['test'], dir),
+      'unit ${p.basename(dir)}': () =>
+          usesFlutter(dir) ? run(['test'], dir, flutter) : run(['test'], dir),
     'unit tool': () => run(['test', 'tool/test']),
   },
   'web': {
-    for (final dir in testDirectories().where((d) => d.contains('packages')))
+    for (final dir in testDirectories().where(
+      (d) => d.contains('packages') && !usesFlutter(d),
+    ))
       'web ${p.basename(dir)}': () => run(['test', '-p', 'node'], dir),
   },
   'consumer': {'consumer': consumer},
+  'apps': {
+    for (final app in apps) 'app ${p.basename(app)}': () => checkApp(app),
+  },
 };
 
 Future<void> main(List<String> arguments) async {
@@ -85,24 +108,41 @@ Future<void> main(List<String> arguments) async {
   exitCode = failed == 0 ? 0 : 1;
 }
 
-/// Packages and examples that have tests.
+/// Checks an app the way a user would run it.
+Future<String?> checkApp(String app) async {
+  final directory = p.join(root.path, app);
+  return await run(['pub', 'get'], directory, flutter) ??
+      await run(['analyze', '--fatal-infos'], directory) ??
+      await run(['test'], directory, flutter);
+}
+
+bool usesFlutter(String directory) =>
+    flutterPackages.contains(p.basename(directory));
+
+/// Packages and examples in the workspace that have tests.
 List<String> testDirectories() => [
   for (final group in ['packages', 'examples'])
     for (final dir
         in Directory(p.join(root.path, group))
             .listSync()
             .whereType<Directory>()
-            .where((d) => Directory(p.join(d.path, 'test')).existsSync()))
+            .where((d) => Directory(p.join(d.path, 'test')).existsSync())
+            .where((d) => !apps.map(p.basename).contains(p.basename(d.path))))
       dir.path,
 ]..sort();
 
 String? list(List<String> problems) =>
     problems.isEmpty ? null : problems.map((x) => '  $x').join('\n');
 
-Future<String?> run(List<String> arguments, [String? directory]) async {
+Future<String?> run(
+  List<String> arguments, [
+  String? directory,
+  String? command,
+]) async {
   final result = await Process.run(
-    dart,
+    command ?? dart,
     arguments,
+    runInShell: Platform.isWindows,
     workingDirectory: directory ?? root.path,
     stdoutEncoding: utf8,
     stderrEncoding: utf8,
@@ -124,24 +164,44 @@ environment:
   sdk: ^3.10.0
 dependencies:
   dio: ^5.9.0
+  drift: ^2.32.0
   headwater: ${package('headwater')}
   headwater_dio: ${package('headwater_dio')}
+  headwater_drift: ${package('headwater_drift')}
 dependency_overrides:
   headwater_core: ${package('headwater_core')}
 ''');
-    final main = File(p.join(work.path, 'bin', 'main.dart'))
+    final web = File(p.join(work.path, 'bin', 'web.dart'))
       ..createSync(recursive: true)
       ..writeAsStringSync('''
 import 'package:dio/dio.dart';
 import 'package:headwater/headwater.dart';
 import 'package:headwater_dio/headwater_dio.dart';
+import 'package:headwater_drift/headwater_drift.dart';
+
+void main() => print([DataClient(), Dio().fetchQuery<int>, DriftCacheStore.new]);
+''');
+    final main = File(p.join(work.path, 'bin', 'main.dart'))
+      ..writeAsStringSync('''
+import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
+import 'package:headwater/headwater.dart';
+import 'package:headwater_dio/headwater_dio.dart';
+import 'package:headwater_drift/headwater_drift.dart';
 
 Future<void> main() async {
-  final client = DataClient();
+  final database = HeadwaterDatabase(NativeDatabase.memory());
+  final config = ClientConfig(store: DriftCacheStore(database));
+  final client = DataClient(config: config);
   var calls = 0;
   final query = DataQuery<int>(
     key: QueryKey(['answer']),
     fetcher: (_) async => ++calls,
+    codec: JsonValueCodec(
+      schema: 'answer',
+      toJson: (value) => value,
+      fromJson: (json) => json! as int,
+    ),
   );
   final values = await Future.wait([client.fetch(query), client.fetch(query)]);
   final dio = Dio();
@@ -162,7 +222,11 @@ Future<void> main() async {
   }
   dio.close();
   await client.close();
-  print('\$values \$calls \$problem');
+  final restarted = DataClient(config: config);
+  final saved = await restarted.fetch(query);
+  await restarted.close();
+  await database.close();
+  print('\$values \$calls \$problem \$saved');
 }
 ''');
     // Test tooling raises versions inside the workspace, so the lowest versions
@@ -173,7 +237,7 @@ Future<void> main() async {
       final lock = File(p.join(work.path, 'pubspec.lock')).readAsStringSync();
       if (lock.contains('flutter')) return 'Flutter packages were resolved.';
       if (resolve == 'downgrade') {
-        for (final name in ['meta', 'dio']) {
+        for (final name in ['meta', 'dio', 'drift']) {
           final version = RegExp('  $name:[\\s\\S]*?version: "([^"]+)"');
           final found = version.firstMatch(lock)?.group(1);
           stdout.writeln('     lowest $name: $found');
@@ -184,12 +248,12 @@ Future<void> main() async {
         'run',
         main.path,
       ], workingDirectory: work.path);
-      if ('${result.stdout}'.trim() != '[1, 1] 1 offline') {
+      if ('${result.stdout}'.trim() != '[1, 1] 1 offline 1') {
         return 'Unexpected output after pub $resolve: '
             '${result.stdout}${result.stderr}';
       }
     }
-    return await run(['compile', 'js', '-o', 'out.js', main.path], work.path);
+    return await run(['compile', 'js', '-o', 'out.js', web.path], work.path);
   } finally {
     work.deleteSync(recursive: true);
   }

@@ -60,7 +60,8 @@ enum FetchActivity {
   /// Nothing is running.
   idle,
 
-  /// A request is running, waiting for its turn, or about to be retried.
+  /// A request is running, waiting for its turn, or about to be retried, or the
+  /// value is being read from disk.
   fetching,
 }
 
@@ -100,7 +101,8 @@ final class DataSnapshot<T> {
   /// Why the last request failed. A later success clears it.
   final DataFailure? failure;
 
-  /// When the server last confirmed [value], in UTC.
+  /// When the source last confirmed [value], in UTC. `null` if that is not
+  /// known.
   final DateTime? validatedAt;
 
   /// Increases each time a client accepts a new value.

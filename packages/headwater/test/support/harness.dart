@@ -23,11 +23,15 @@ class Harness {
     int maxWaiting = 256,
     QueryPolicy policy = const QueryPolicy(),
     Future<bool> Function(DataScope scope)? onUnauthenticated,
-  }) {
+    CacheStore? store,
+    DataScope scope = alice,
+    FakeClock? clock,
+  }) : clock = clock ?? FakeClock() {
     client = DataClient(
-      scope: alice,
+      scope: scope,
       config: ClientConfig(
-        clock: clock,
+        clock: this.clock,
+        store: store,
         defaultPolicy: policy,
         maxInactiveQueries: maxInactive,
         maxConcurrentReads: maxReads,
@@ -43,7 +47,7 @@ class Harness {
       await client.close();
       await settle();
       expect(client.stats.toString(), empty);
-      expect(clock.activeTimers, 0, reason: 'timers left after close');
+      expect(this.clock.activeTimers, 0, reason: 'timers left after close');
     });
   }
 
@@ -51,7 +55,7 @@ class Harness {
       'ClientStats(queries: 0, requests: 0, watchers: 0, reads: 0, '
       'mutations: 0)';
 
-  final FakeClock clock = FakeClock();
+  final FakeClock clock;
   final RecordingObserver observer = RecordingObserver();
   late final DataClient client;
 
@@ -84,11 +88,15 @@ DataQuery<T> query<T>(
   QueryPolicy? policy,
   Set<String>? tags,
   String? group,
+  ValueCodec<T>? codec,
+  RecordOwner<T>? owner,
 }) => DataQuery<T>.withInfo(
   key: QueryKey(key),
   fetcher: source.fetchWithInfo,
   policy: policy,
   tags: tags,
+  codec: codec,
+  owner: owner,
   group: group,
   label: 'item',
 );

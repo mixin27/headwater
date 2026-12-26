@@ -34,9 +34,10 @@ void main() {
 | `FakeSource` | A data source whose calls stay open until you finish them |
 | `FakeClock` | A clock that moves only when you say so |
 | `settle` | Runs queued asynchronous work without real waiting |
+| `MemoryCacheStore` | A store that survives a simulated restart, and can fail or hang |
 | `RecordingObserver` | Keeps the diagnostic events of a client |
 
-## Testing an HTTP adapter
+## Testing an adapter
 
 `package:headwater_testing/http_contract.dart` has a suite for adapters that
 connect headwater to an HTTP client. It checks validators, cache headers,
@@ -44,4 +45,11 @@ failures, cancellation and writes against a local server.
 
 ```dart
 void main() => testHttpAdapter(read: readWithMyClient, write: writeWithMyClient);
+```
+
+`package:headwater_testing/store_contract.dart` has one for `CacheStore`
+implementations. It checks scopes, keys, tags and expiry.
+
+```dart
+void main() => testCacheStore(() => MyStore());
 ```

@@ -5,12 +5,13 @@ larger change, open an issue first.
 
 ## Set up
 
-This is a [Dart pub workspace](https://dart.dev/tools/pub/workspaces).
+This is a [Dart pub workspace](https://dart.dev/tools/pub/workspaces). You need
+the Flutter SDK, which includes Dart, because one package has widgets.
 
 ```bash
 git clone https://github.com/mixin27/headwater.git
 cd headwater
-dart pub get
+flutter pub get
 ```
 
 ## Before you open a pull request
@@ -35,12 +36,14 @@ of them, and `--help` for the list. The `web` suite needs Node.js.
    scope must never see another's.
 2. **Diagnostics stay private.** Never put keys, scopes, values or error text in
    an event or a `toString`.
-3. **Packages stay independent.** Pure Dart packages must not import Flutter or
+3. **Saved data is replaceable or untouched.** Anything in the cache may be
+   dropped. Never delete or migrate an app's own tables.
+4. **Packages stay independent.** Pure Dart packages must not import Flutter or
    `dart:io`. Do not import another package's `src/` files.
-4. **Public text describes the present.** READMEs, changelogs, pubspec
+5. **Public text describes the present.** READMEs, changelogs, pubspec
    descriptions, API docs and examples say what the package does now. Plans
    belong in `docs/`.
-5. **Scaffold with the official tools:** `dart create` for pure Dart,
+6. **Scaffold with the official tools:** `dart create` for pure Dart,
    `flutter create` for Flutter.
 
 Significant decisions are recorded in [docs/adr](docs/adr).

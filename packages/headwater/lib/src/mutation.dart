@@ -207,6 +207,8 @@ final class _MutationRun<I, R> implements _ScopedWork {
     final uncertain = _maybeApplied || (execution?.sending ?? false);
     // Stopping a write halfway would not undo it, so let it finish.
     execution?.cancel(signalWork: false);
+    // Values that stay for a later visit may be out of date now.
+    if (uncertain) _invalidateQueries();
     _end(
       uncertain ? MutationUncertain._(reason) : MutationRejected._(reason),
       detached: true,
@@ -229,16 +231,27 @@ final class _MutationRun<I, R> implements _ScopedWork {
     if (!detached) {
       // Before the caller hears about it, so its next read is not outdated.
       if (result is MutationConfirmed<R> || result is MutationUncertain<R>) {
-        client._invalidateWhere(
-          session,
-          (entry) =>
-              entry.tags.any(mutation.invalidatesTags.contains) ||
-              keys.any(entry.query.key.startsWith),
-        );
+        _invalidateQueries();
       }
       _advanceLane();
     }
     outcome.complete(result);
+  }
+
+  void _invalidateQueries() {
+    final tags = mutation.invalidatesTags;
+    final disk = client._disk;
+    if (disk != null) {
+      if (tags.isNotEmpty) disk.invalidate(session.scope, TagSelection(tags));
+      for (final key in keys) {
+        disk.invalidate(session.scope, KeySelection(key, exact: false));
+      }
+    }
+    client._invalidateWhere(
+      session,
+      (entry) =>
+          entry.tags.any(tags.contains) || keys.any(entry.query.key.startsWith),
+    );
   }
 
   void _advanceLane() {

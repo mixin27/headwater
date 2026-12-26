@@ -1,5 +1,8 @@
 part of 'client.dart';
 
+/// What reading the records gave: a value, or an error.
+typedef _OwnerRead<T> = (DataValue<T>? value, Object? error);
+
 /// The current request of an entry.
 final class _Job<T> {
   late final _Execution<FetchResult<T>> execution;
@@ -10,9 +13,17 @@ final class _Job<T> {
 
 /// A one-shot read that waits for the entry's request.
 final class _Waiter<T> {
-  _Waiter({required this.allowsFallback});
+  _Waiter(this.priority, this.mode, {required this.allowsFallback});
 
   final Completer<T> completer = Completer<T>();
+
+  final RequestPriority priority;
+
+  /// Which value it accepts, if one is found on disk.
+  final ReadMode mode;
+
+  /// Whether it was answered with a value from disk.
+  bool fromCache = false;
 
   /// Whether a usable cached value is acceptable if the server cannot be
   /// reached.
@@ -85,18 +96,25 @@ final class _Watcher<T> {
 final class _Entry<T> {
   _Entry(this.client, this.session, this.query)
     : policy = query.policy ?? client.config.defaultPolicy,
-      tags = query.tags ?? const {};
+      tags = query.tags ?? const {},
+      codec = query.codec,
+      owner = query.owner;
 
   final DataClient client;
   final _Session session;
   DataQuery<T> query;
   QueryPolicy policy;
   Set<String> tags;
+  ValueCodec<T>? codec;
+  final RecordOwner<T>? owner;
 
   DataValue<T> value = Absent<T>();
   Duration _validatedElapsed = Duration.zero;
   DateTime _validatedWall = DateTime.utc(0);
   bool invalidated = false;
+
+  /// Whether it is known when the source confirmed the value.
+  bool _confirmed = false;
   DataFailure? failure;
   int revision = 0;
   ResponseInfo info = const ResponseInfo();
@@ -105,6 +123,17 @@ final class _Entry<T> {
   int confirmations = 0;
 
   _Job<T>? job;
+
+  /// Set while the value is read from disk. No request starts meanwhile. Like
+  /// [job], it is replaced or cleared to ignore a late result.
+  Object? _restoring;
+  StreamSubscription<void>? _ownerChanges;
+
+  /// Shown while there are no records, if the source confirmed that.
+  DataValue<T> _whenEmpty = Absent<T>();
+  Future<void> _ownerReads = Future.value();
+  Future<_OwnerRead<T>>? _nextOwnerRead;
+
   final Set<_Waiter<T>> waiters = {};
   final Set<_Watcher<T>> watchers = {};
 
@@ -127,10 +156,18 @@ final class _Entry<T> {
     return wall > elapsed ? wall : elapsed;
   }
 
+  bool get isRestoring => _restoring != null;
+
   void use(DataQuery<T> latest) {
+    if ((latest.owner == null) != (owner == null)) {
+      throw const ConfigurationFailure(
+        'Queries with the same key must all have an owner, or none of them.',
+      );
+    }
     query = latest;
     policy = latest.policy ?? policy;
     tags = latest.tags ?? tags;
+    codec = latest.codec ?? codec;
   }
 
   /// Whether anything wants a value from the network.
@@ -149,8 +186,9 @@ final class _Entry<T> {
 
   Freshness _freshness(QueryPolicy policy) {
     if (value is Absent<T>) return Freshness.none;
+    if (!_confirmed) return Freshness.stale;
     final age = _age;
-    if (age >= policy.maxAge) return Freshness.none;
+    if (owner == null && age >= policy.maxAge) return Freshness.none;
     return invalidated || age >= _staleTime(policy)
         ? Freshness.stale
         : Freshness.fresh;
@@ -162,9 +200,11 @@ final class _Entry<T> {
     return DataSnapshot(
       value: usable ? value : Absent<T>(),
       freshness: freshness,
-      activity: job == null ? FetchActivity.idle : FetchActivity.fetching,
+      activity: job == null && !isRestoring
+          ? FetchActivity.idle
+          : FetchActivity.fetching,
       failure: failure,
-      validatedAt: usable ? _validatedWall : null,
+      validatedAt: usable && _confirmed ? _validatedWall : null,
       revision: usable ? revision : 0,
     );
   }
@@ -204,10 +244,11 @@ final class _Entry<T> {
   /// Adds a read that waits for the next accepted value.
   _Waiter<T> addWaiter(
     RequestPriority priority, {
+    ReadMode mode = ReadMode.networkOnly,
     bool allowsFallback = false,
     bool supersede = false,
   }) {
-    final waiter = _Waiter<T>(allowsFallback: allowsFallback);
+    final waiter = _Waiter<T>(priority, mode, allowsFallback: allowsFallback);
     waiters.add(waiter);
     ensureJob(priority, supersede: supersede);
     return waiter;
@@ -238,23 +279,167 @@ final class _Entry<T> {
         if (watchers.remove(watcher)) _releaseInterest();
       };
     _dropExpired();
-    final needsRequest = switch (mode) {
-      ReadMode.cacheOnly => false,
-      ReadMode.cacheFirst ||
-      ReadMode.staleWhileRevalidate => _freshness(policy) != Freshness.fresh,
-      _ => true,
-    };
     if (mode == ReadMode.networkFirst || mode == ReadMode.networkOnly) {
       watcher.hiddenUntil = confirmations;
     }
-    if (needsRequest) ensureJob(RequestPriority.visible);
+    if (_needsRequest(mode)) ensureJob(RequestPriority.visible);
     watchers.add(watcher);
     _settle();
     watcher.send(snapshot(), confirmations);
   }
 
-  /// Joins the running request, or starts one.
+  bool _needsRequest(ReadMode mode) => switch (mode) {
+    ReadMode.cacheOnly => false,
+    ReadMode.cacheFirst ||
+    ReadMode.staleWhileRevalidate => _freshness(policy) != Freshness.fresh,
+    _ => true,
+  };
+
+  /// Looks for the value on disk. Reads that arrive meanwhile wait for it.
+  void restore() {
+    if (owner == null && (codec == null || client._disk == null)) return;
+    final token = _restoring = Object();
+    unawaited(owner == null ? _restoreCopy(token) : _restoreRecords(token));
+  }
+
+  Future<void> _restoreCopy(Object token) async {
+    final disk = client._disk!;
+    final codec = this.codec!;
+    final stored = await disk.read(session.scope, query.key, query.label);
+    if (!identical(_restoring, token)) return;
+    DataValue<T> decoded = Absent<T>();
+    if (stored != null) {
+      try {
+        if (stored.schema != codec.schema) {
+          throw const FormatException('The stored value has another format.');
+        }
+        decoded = Present(codec.decode(stored.data, stored.version));
+      } on Object {
+        client._emit(DataEventKind.storageFailed, query.label);
+        if (!identical(_restoring, token)) return;
+        disk.remove(session.scope, KeySelection(query.key));
+      }
+      if (!identical(_restoring, token)) return;
+    }
+    _restoring = null;
+    if (stored != null && decoded is Present<T>) {
+      final age = client._clock.nowUtc().difference(stored.validatedAt);
+      value = decoded;
+      info = stored.info;
+      revision = ++client._revision;
+      _confirmed = true;
+      _validatedWall = stored.validatedAt;
+      _validatedElapsed =
+          client._clock.elapsed() - (age.isNegative ? Duration.zero : age);
+      // A time in the future means that the clock was changed, so the real age
+      // is unknown.
+      invalidated = invalidated || stored.invalidated || age.isNegative;
+      client._emit(DataEventKind.restored, query.label);
+      _dropExpired();
+    }
+    _proceed();
+  }
+
+  Future<void> _restoreRecords(Object token) async {
+    // Give up control first, so the owner never runs inside a state change.
+    await null;
+    if (!identical(_restoring, token)) return;
+    try {
+      _ownerChanges = owner!
+          .changes(session.scope)
+          .listen((_) => _readOwner(), onError: (_) {});
+    } on Object catch (error) {
+      _onOwnerError(error);
+    }
+    await client._bounded(
+      _readOwner(),
+      onTimeout: () => (null, null),
+      onError: (_) => (null, null),
+    );
+    if (!identical(_restoring, token)) return;
+    _restoring = null;
+    if (value is Present<T>) client._emit(DataEventKind.restored, query.label);
+    _proceed();
+  }
+
+  /// Reads the records again and shows them. Reads run one after another, so an
+  /// older state never replaces a newer one. The result never fails.
+  Future<_OwnerRead<T>> _readOwner() {
+    // One that has not started yet will see everything saved until now.
+    final next = _nextOwnerRead;
+    if (next != null) return next;
+    final read = _ownerReads.then((_) async {
+      _nextOwnerRead = null;
+      if (_removed) return (null, null);
+      try {
+        final found = await owner!.read(session.scope);
+        _showRecords(found);
+        return (found, null);
+      } on Object catch (error) {
+        _onOwnerError(error);
+        return (null, error);
+      }
+    });
+    _nextOwnerRead = read;
+    _ownerReads = read.then((_) {});
+    return read;
+  }
+
+  void _showRecords(DataValue<T> found) {
+    if (_removed) return;
+    final next = session.denied.contains(query.key)
+        ? Absent<T>()
+        : found is Present<T>
+        ? found
+        : _whenEmpty;
+    final recovered = failure is StorageFailure;
+    if (recovered) failure = null;
+    if (next == value && !recovered) return;
+    if (next != value) {
+      value = next;
+      revision = ++client._revision;
+    }
+    if (isRestoring) return;
+    _settle();
+    _publish();
+  }
+
+  void _onOwnerError(Object error) {
+    client._emit(DataEventKind.storageFailed, query.label);
+    if (_removed) return;
+    failure = StorageFailure(cause: error);
+    if (!isRestoring) _publish();
+  }
+
+  /// Answers everyone who waited for the disk, or starts a request for them.
+  void _proceed() {
+    for (final waiter in waiters.toList()) {
+      try {
+        final cached = readCached(waiter.mode);
+        if (cached is Present<T>) {
+          waiters.remove(waiter);
+          waiter
+            ..fromCache = true
+            ..completer.complete(cached.value);
+        } else {
+          ensureJob(waiter.priority);
+        }
+      } on CacheMissFailure catch (failure, stack) {
+        waiters.remove(waiter);
+        waiter.completer.completeError(failure, stack);
+      }
+    }
+    if (watchers.any((watcher) => _needsRequest(watcher.mode))) {
+      ensureJob(RequestPriority.visible);
+    }
+    _settle();
+    _publish();
+  }
+
+  /// Joins the running request, or starts one. While the value is read from
+  /// disk this does nothing, because [_proceed] decides afterwards.
   void ensureJob(RequestPriority priority, {bool supersede = false}) {
+    if (isRestoring) return;
     final running = job;
     if (running != null) {
       if (!supersede || !running.execution.called) {
@@ -282,7 +467,7 @@ final class _Entry<T> {
       usesSlot: batch == null,
       call: (execution) => batch != null
           ? _BatchRun.join(execution, batch, source._item)
-          : source._loadChecked(_context(execution), () => value is Present<T>),
+          : _loadAndSave(execution, source),
       onDone: (result) => _finish(started, () => _accept(started, result)),
       onFailed: (failure, stack) =>
           _finish(started, () => _reject(started, failure, stack)),
@@ -300,6 +485,41 @@ final class _Entry<T> {
     started.execution.start();
     _settle();
     _publish();
+  }
+
+  /// Loads the value. With an owner, also saves it and reads it back.
+  Future<FetchResult<T>> _loadAndSave(
+    _Execution<FetchResult<T>> execution,
+    DataQuery<T> source,
+  ) async {
+    final result = await source._loadChecked(
+      _context(execution),
+      () => value is Present<T>,
+    );
+    final owner = this.owner;
+    // A result nobody waits for must not reach the records.
+    if (owner == null || result is! Fetched<T> || execution.settled) {
+      return result;
+    }
+    try {
+      await session.saveInOrder(query.key, () async {
+        if (!execution.settled) await owner.save(session.scope, result.value);
+      });
+    } on Object catch (error) {
+      client._emit(DataEventKind.storageFailed, source.label);
+      throw StorageFailure(cause: error);
+    }
+    if (execution.settled) return result;
+    session.denied.remove(query.key);
+    final (saved, error) = await _readOwner();
+    if (error != null) throw StorageFailure(cause: error);
+    if (saved is Present<T>) {
+      _whenEmpty = Absent<T>();
+      return Fetched(saved.value, info: result.info);
+    }
+    // The source had nothing, for example an empty list.
+    _whenEmpty = Present(result.value);
+    return result;
   }
 
   QueryContext _context(_Execution<FetchResult<T>> execution) => QueryContext(
@@ -332,17 +552,22 @@ final class _Entry<T> {
     }
     switch (result) {
       case Fetched(value: final loaded, info: final received):
-        value = Present(loaded);
         info = received;
-        revision = ++client._revision;
+        // With an owner, the records were read already and are the truth.
+        if (owner == null || value is! Present<T>) {
+          value = Present(loaded);
+          revision = ++client._revision;
+        }
       case NotModified(info: final received):
         info = received ?? info;
     }
     _validatedElapsed = client._clock.elapsed();
     _validatedWall = client._clock.nowUtc();
     invalidated = false;
+    _confirmed = true;
     failure = null;
     confirmations++;
+    _store();
     client._emit(
       DataEventKind.fetchSucceeded,
       query.label,
@@ -354,10 +579,44 @@ final class _Entry<T> {
     }
   }
 
+  /// Saves the accepted value on disk, or removes one that may not be kept.
+  void _store() {
+    final disk = client._disk;
+    final codec = this.codec;
+    if (disk == null || codec == null || owner != null) return;
+    final key = query.key;
+    if (!info.storable) return disk.remove(session.scope, KeySelection(key));
+    final accepted = (value as Present<T>).value;
+    final validatedAt = _validatedWall;
+    final maxAge = policy.maxAge;
+    final (info: savedInfo, tags: savedTags) = (info: info, tags: tags);
+    disk.write(
+      session.scope,
+      key,
+      query.label,
+      () => StoredValue(
+        data: codec.encode(accepted),
+        schema: codec.schema,
+        version: codec.version,
+        validatedAt: validatedAt,
+        expiresAt: validatedAt.add(maxAge),
+        info: savedInfo,
+        tags: savedTags,
+      ),
+    );
+  }
+
   void _reject(_Job<T> finished, DataFailure reason, StackTrace stack) {
     failure = reason;
     // A user who lost access must not keep seeing the data.
-    if (reason is AccessFailure) value = Absent<T>();
+    if (reason is AccessFailure) {
+      value = Absent<T>();
+      if (owner == null) {
+        client._disk?.remove(session.scope, KeySelection(query.key));
+      } else {
+        session.denied.add(query.key);
+      }
+    }
     client._emit(DataEventKind.fetchFailed, query.label, _duration(finished));
     final canFallBack =
         reason is TransportFailure &&
@@ -375,9 +634,15 @@ final class _Entry<T> {
   /// Marks the value out of date and replaces a request that may have read it.
   void invalidate({required bool dropValue}) {
     invalidated = true;
-    if (dropValue) {
+    final drop = dropValue && owner == null;
+    if (drop) {
       value = Absent<T>();
       failure = null;
+    }
+    if (isRestoring) {
+      if (!drop) return;
+      _restoring = null;
+      return _proceed();
     }
     final running = job;
     if (running != null && (running.execution.called || !isNeeded)) {
@@ -398,6 +663,7 @@ final class _Entry<T> {
 
   /// Ends every use of this entry because its scope or client is going away.
   void detach(DataFailure reason, {required bool keepValue}) {
+    _restoring = null;
     if (job != null) _abandonJob();
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
@@ -415,7 +681,8 @@ final class _Entry<T> {
       watcher.controller.close();
     }
     failure = null;
-    if (!keepValue) value = Absent<T>();
+    // Records can change while nobody listens, so they are read again later.
+    if (!keepValue || owner != null) value = Absent<T>();
     _settle();
   }
 
@@ -473,6 +740,7 @@ final class _Entry<T> {
 
   bool get _wantsReload =>
       job == null &&
+      !isRestoring &&
       watchers.any((watcher) => watcher.usesNetwork) &&
       (failure != null || _freshness(policy) != Freshness.fresh);
 
@@ -481,7 +749,7 @@ final class _Entry<T> {
   void _schedulePoll() {
     _pollTimer?.cancel();
     _pollTimer = null;
-    if (job != null || failure is AccessFailure) return;
+    if (job != null || isRestoring || failure is AccessFailure) return;
     Duration? interval;
     for (final watcher in watchers) {
       final wanted = watcher.pollInterval;
@@ -511,11 +779,12 @@ final class _Entry<T> {
       if (value is Absent<T>) return;
       final age = _age;
       final staleTime = _staleTime(policy);
-      final stale = invalidated || age >= staleTime;
+      final stale = invalidated || !_confirmed || age >= staleTime;
+      if (stale && owner != null) return;
       _schedule((stale ? policy.maxAge : staleTime) - age);
       return;
     }
-    if (job != null || waiters.isNotEmpty) {
+    if (job != null || waiters.isNotEmpty || isRestoring) {
       _unusedSince = null;
       return;
     }
@@ -539,7 +808,7 @@ final class _Entry<T> {
     final unused = client._clock.elapsed() - _unusedSince!;
     final retention = policy.retentionTime - unused;
     final expiry = policy.maxAge - _age;
-    _schedule(retention < expiry ? retention : expiry);
+    _schedule(owner != null || retention < expiry ? retention : expiry);
   }
 
   void _schedule(Duration delay) {
@@ -580,6 +849,8 @@ final class _Entry<T> {
       timer?.cancel();
     }
     _timer = _pollTimer = _reconnectTimer = null;
+    unawaited(_ownerChanges?.cancel());
+    _ownerChanges = null;
     client._inactive.remove(this);
     session.entries.remove(query.key);
     if (session.entries.isEmpty &&

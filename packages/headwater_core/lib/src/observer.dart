@@ -5,6 +5,13 @@ enum DataEventKind {
   /// A read was answered from memory.
   cacheHit,
 
+  /// A value was read from disk.
+  restored,
+
+  /// Reading or saving on disk failed. The value is loaded from its source, or
+  /// kept in memory only.
+  storageFailed,
+
   /// A request was needed. It may still wait for its turn.
   fetchStarted,
 

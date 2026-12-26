@@ -200,6 +200,18 @@ final class CacheMissFailure extends DataFailure {
   String get message => 'There is no usable cached value.';
 }
 
+/// Data on this device could not be read, saved or removed.
+final class StorageFailure extends DataFailure {
+  /// Creates a storage failure.
+  const StorageFailure({this.cause});
+
+  /// The original error. It can hold private data, so check it before logging.
+  final Object? cause;
+
+  @override
+  String get message => 'Data on this device could not be read or saved.';
+}
+
 /// Too much work is already waiting.
 final class CapacityFailure extends DataFailure {
   /// Creates a capacity failure.

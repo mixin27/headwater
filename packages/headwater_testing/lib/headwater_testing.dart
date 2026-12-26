@@ -4,5 +4,6 @@ library;
 export 'package:headwater_core/testing.dart';
 
 export 'src/fake_source.dart' show FakeCall, FakeSource;
+export 'src/memory_store.dart' show MemoryCacheStore;
 export 'src/recording_observer.dart' show RecordingObserver;
 export 'src/settle.dart' show settle;

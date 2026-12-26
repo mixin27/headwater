@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:headwater_core/headwater_core.dart';
 
 part 'batch.dart';
+part 'disk.dart';
 part 'entry.dart';
 part 'execution.dart';
 part 'mutation.dart';
@@ -26,6 +27,8 @@ final class ClientConfig {
     this.maxWaiting = 256,
     this.cancelGrace = const Duration(seconds: 2),
     this.onUnauthenticated,
+    this.store,
+    this.storeTimeout = const Duration(seconds: 2),
     this.random,
   });
 
@@ -70,6 +73,14 @@ final class ClientConfig {
   /// called again until [DataClient.changeScope].
   final Future<bool> Function(DataScope scope)? onUnauthenticated;
 
+  /// Keeps values on disk. Only queries with a [DataQuery.codec] use it.
+  ///
+  /// The client does not close it. Close it after [DataClient.close].
+  final CacheStore? store;
+
+  /// How long a read waits for the disk before it uses the network instead.
+  final Duration storeTimeout;
+
   /// Spreads out retries. Replace it in tests.
   final Random? random;
 
@@ -90,6 +101,11 @@ final class ClientConfig {
         maxBackgroundReads < 1 ||
         maxConcurrentMutations < 1) {
       throw const ConfigurationFailure('Request limits must be at least 1.');
+    }
+    if (storeTimeout <= Duration.zero) {
+      throw const ConfigurationFailure(
+        'storeTimeout must be longer than zero.',
+      );
     }
   }
 }
@@ -195,6 +211,10 @@ final class DataClient {
   final List<DataObserver> _observers;
   final Random _random;
   final Random _idSource = _secureRandom();
+  late final _Disk? _disk = switch (config.store) {
+    null => null,
+    final store => _Disk(this, store),
+  };
   _Session _session;
 
   late final _Pool _reads = _Pool(
@@ -283,6 +303,7 @@ final class DataClient {
     ReadMode? mode,
     QueryPolicy? policy,
     Set<String>? tags,
+    ValueCodec<T>? codec,
     String? label,
   }) => fetch(
     DataQuery<T>(
@@ -290,6 +311,7 @@ final class DataClient {
       fetcher: fetcher,
       policy: policy,
       tags: tags,
+      codec: codec,
       label: label,
     ),
     mode: mode,
@@ -328,10 +350,15 @@ final class DataClient {
         () {},
       );
     }
-    final waiter = entry.addWaiter(RequestPriority.prefetch);
+    final waiter = entry.addWaiter(
+      RequestPriority.prefetch,
+      mode: ReadMode.cacheFirst,
+    );
     return PrefetchHandle._(
       waiter.completer.future.then(
-        (_) => PrefetchOutcome.loaded,
+        (_) => waiter.fromCache
+            ? PrefetchOutcome.alreadyFresh
+            : PrefetchOutcome.loaded,
         onError: (Object failure) => switch (failure) {
           CapacityFailure() => PrefetchOutcome.dropped,
           CancelledFailure() ||
@@ -510,7 +537,8 @@ final class DataClient {
     });
   }
 
-  /// Returns what is in memory for [query] without starting a request.
+  /// Returns what is in memory for [query] without starting a request or
+  /// reading from disk.
   DataSnapshot<T> peek<T>(DataQuery<T> query) {
     _checkOpen();
     query.policy?.validate();
@@ -527,6 +555,7 @@ final class DataClient {
   /// that starts with [key].
   void invalidate(QueryKey key, {bool exact = true}) {
     _checkOpen();
+    _disk?.invalidate(scope, KeySelection(key, exact: exact));
     for (final entry in _match(key, exact)) {
       entry.invalidate(dropValue: false);
     }
@@ -535,9 +564,11 @@ final class DataClient {
   /// Removes the cached value for [key].
   ///
   /// Works like [invalidate], but the old value is no longer shown while a new
-  /// one loads.
+  /// one loads. It is removed from disk as well. Records of a
+  /// [DataQuery.owner] belong to your app, so they stay and are still shown.
   void evict(QueryKey key, {bool exact = true}) {
     _checkOpen();
+    _disk?.remove(scope, KeySelection(key, exact: exact));
     for (final entry in _match(key, exact)) {
       entry.invalidate(dropValue: true);
     }
@@ -546,6 +577,7 @@ final class DataClient {
   /// Works like [invalidate] for every query that has any of [tags].
   void invalidateTags(Set<String> tags) {
     _checkOpen();
+    _disk?.invalidate(scope, TagSelection(tags));
     _invalidateWhere(_session, (entry) => entry.tags.any(tags.contains));
   }
 
@@ -570,7 +602,7 @@ final class DataClient {
   /// Pass an [operationId] to use your own ID, such as the ID of a sale. It must
   /// be unique among the writes in progress.
   ///
-  /// Writes are not saved to disk. If the app stops, unsent ones are lost.
+  /// Writes are not saved to disk, even with a [ClientConfig.store]. If the app stops, unsent ones are lost.
   MutationHandle<R> mutate<I, R>(
     DataMutation<I, R> mutation,
     I input, {
@@ -622,9 +654,14 @@ final class DataClient {
   /// on their way are ignored. Writes that were not sent are rejected, and
   /// those being sent are reported as uncertain.
   ///
-  /// With [purge], the old scope's values are removed from memory. Without it
-  /// they stay for their retention time, so switching back is quick. They are
-  /// not visible in the meantime.
+  /// With [purge], the old scope's values are removed from memory and disk.
+  /// Without it they stay, so switching back is quick. They are not visible in
+  /// the meantime.
+  ///
+  /// The returned future completes when the disk is done too. It fails with a
+  /// [StorageFailure] if old values may still be on disk. Records of a
+  /// [DataQuery.owner] belong to your app: delete them after this completes,
+  /// because nothing saves to them for the old scope anymore.
   Future<void> changeScope(DataScope newScope, {bool purge = true}) {
     _checkOpen();
     final old = _session;
@@ -644,7 +681,15 @@ final class DataClient {
     if (old.entries.isEmpty && identical(_parked[old.scope], old)) {
       _parked.remove(old.scope);
     }
-    return Future.value();
+    final saves = old.saves.values.toList();
+    final clearing = purge ? _disk?.clear(old.scope) : null;
+    if (saves.isEmpty) return clearing ?? Future.value();
+    final saving = _bounded(
+      Future.wait(saves).then((_) {}),
+      onTimeout: () => throw const StorageFailure(),
+      onError: (error) => throw StorageFailure(cause: error),
+    );
+    return Future.wait([saving, ?clearing]).then((_) {});
   }
 
   /// Adds an observer. It receives events until [removeObserver] is called.
@@ -653,24 +698,63 @@ final class DataClient {
   /// Removes an observer.
   void removeObserver(DataObserver observer) => _observers.remove(observer);
 
-  /// Stops all work and removes all values. Repeated calls do nothing.
+  /// Stops all work and removes all values from memory. Repeated calls do
+  /// nothing.
   ///
   /// Waiting reads fail with a [ClosedFailure] and streams end. Requests are
   /// told to cancel, and results that still arrive are ignored. Writes end as
   /// they do on [changeScope].
+  ///
+  /// The returned future completes when values are saved to disk. You can then
+  /// close the store and your database.
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() {
+    final saves = <Future<void>>[];
     for (final session in [_session, ..._parked.values]) {
       for (final entry in session.entries.values.toList()) {
         entry.detach(const ClosedFailure(), keepValue: false);
       }
       session.detachWork(const ClosedFailure());
+      saves.addAll(session.saves.values);
     }
     _parked.clear();
     _reads.clear();
     _writes.clear();
-    return Future.value();
+    return Future.wait([
+      if (saves.isNotEmpty)
+        _bounded(
+          Future.wait(saves).then((_) {}),
+          onTimeout: () {},
+          onError: (_) {},
+        ),
+      ?_disk?.drain(),
+    ]).then((_) {});
+  }
+
+  /// Waits for [work], but no longer than the disk is allowed to take.
+  Future<R> _bounded<R>(
+    Future<R> work, {
+    required R Function() onTimeout,
+    required R Function(Object error) onError,
+  }) {
+    final result = Completer<R>();
+    void end(FutureOr<R> Function() value) {
+      if (!result.isCompleted) result.complete(Future.sync(value));
+    }
+
+    final timer = _schedule(config.storeTimeout, () => end(onTimeout));
+    work.then(
+      (value) {
+        timer.cancel();
+        end(() => value);
+      },
+      onError: (Object error) {
+        timer.cancel();
+        end(() => onError(error));
+      },
+    );
+    return result.future;
   }
 
   void _checkOpen() {
@@ -702,11 +786,14 @@ final class DataClient {
       return (read.completer.future, read.cancel);
     }
     final entry = _open(query);
-    final cached = entry.readCached(mode);
-    if (cached is Present<T>) return (Future.value(cached.value), () {});
+    if (!entry.isRestoring) {
+      final cached = entry.readCached(mode);
+      if (cached is Present<T>) return (Future.value(cached.value), () {});
+    }
     return _wait(
       entry,
       priority,
+      mode: mode,
       allowsFallback:
           mode == ReadMode.networkFirst ||
           mode == ReadMode.cacheFirst && entry.policy.staleIfError,
@@ -717,6 +804,7 @@ final class DataClient {
   (Future<T>, void Function()) _wait<T>(
     _Entry<T> entry,
     RequestPriority priority, {
+    ReadMode mode = ReadMode.networkOnly,
     bool allowsFallback = false,
     bool supersede = false,
   }) {
@@ -741,6 +829,7 @@ final class DataClient {
       parent != null && parent.priority.index < priority.index
           ? parent.priority
           : priority,
+      mode: mode,
       allowsFallback: allowsFallback,
       supersede: supersede,
     );
@@ -775,7 +864,9 @@ final class DataClient {
   static Random _secureRandom() {
     try {
       return Random.secure();
-    } on UnsupportedError {
+    } on Object {
+      // Node programs often replace `self`, and then this throws a JavaScript
+      // error. Ids must be unique but not secret, so plain numbers will do.
       return Random();
     }
   }
@@ -788,10 +879,17 @@ final class DataClient {
   _Entry<T> _open<T>(DataQuery<T> query) {
     _checkOpen();
     query.policy?.validate();
+    if (query.codec != null && query.owner != null) {
+      throw const ConfigurationFailure(
+        'A query has either a codec or an owner. Records of an owner are '
+        'already saved.',
+      );
+    }
     final existing = _session.entries[query.key];
     if (existing != null) return _typed(existing, query)..use(query);
     final entry = _Entry<T>(this, _session, query);
     _session.entries[query.key] = entry;
+    entry.restore();
     return entry;
   }
 

@@ -9,11 +9,13 @@ takes care of the parts that are easy to get wrong:
   temporary problems are retried.
 - **No late surprises.** A slow old response never overwrites newer data, and
   one user's data never appears for another.
+- **Works after a restart.** Values can be saved on disk, in your own database
+  if you like, and show at once without a connection.
 - **Honest writes.** A write is confirmed, rejected or uncertain. One that may
   have worked is never sent twice behind your back.
 
 It works with any function that returns a `Future`, and with any state
-management. There is no code generation.
+management. It needs no code generation.
 
 ```dart
 final client = DataClient();
@@ -32,22 +34,32 @@ client.watch(products).listen(render);
 | Package | Use it for |
 |---|---|
 | [headwater](packages/headwater) | Loading, caching, watching and changing data |
+| [headwater_flutter](packages/headwater_flutter) | Widgets that build from cached and live data |
+| [headwater_drift](packages/headwater_drift) | Saving data on disk with Drift |
 | [headwater_dio](packages/headwater_dio) | HTTP with Dio, including cache headers and precise failures |
 | [headwater_testing](packages/headwater_testing) | Testing code that uses headwater |
 | [headwater_core](packages/headwater_core) | The shared types, for writing adapters |
 
-All are pure Dart and work without Flutter.
+All except `headwater_flutter` are pure Dart and work without Flutter.
 
 ## Try it
 
 ```bash
 git clone https://github.com/mixin27/headwater.git
 cd headwater
-dart pub get
+flutter pub get
 dart run examples/cli_quickstart/bin/cli_quickstart.dart
 ```
 
-The example simulates its data source, so it needs no server.
+There is also a Flutter app that keeps working without a connection:
+
+```bash
+cd examples/offline_catalog
+flutter pub get
+flutter run
+```
+
+The examples simulate their data source, so they need no server.
 
 ## Contributing
 

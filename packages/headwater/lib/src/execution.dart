@@ -205,6 +205,7 @@ final class _Execution<R> {
       switch (error) {
         SourceFailure() ||
         ConfigurationFailure() ||
+        StorageFailure() ||
         CapacityFailure() => error as DataFailure,
         TimeoutException() => TransportFailure(
           TransportProblem.timeout,

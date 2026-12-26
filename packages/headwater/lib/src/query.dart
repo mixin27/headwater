@@ -159,8 +159,8 @@ final class QueryPolicy {
 ///
 /// Queries are cheap to create. Two queries with equal keys share one cached
 /// value and one request, so they must have the same type `T`. When they
-/// differ in how they load, or in [policy] or [tags], the one used last
-/// applies.
+/// differ in how they load, or in [policy], [tags] or [codec], the one used
+/// last applies. They must all have an [owner], or none of them.
 final class DataQuery<T> {
   /// Creates a query from a function that returns the value.
   const DataQuery({
@@ -168,6 +168,8 @@ final class DataQuery<T> {
     required Fetcher<T> fetcher,
     this.policy,
     this.tags,
+    this.codec,
+    this.owner,
     this.group,
     this.label,
   }) : _fetcher = fetcher,
@@ -182,6 +184,8 @@ final class DataQuery<T> {
     required ResultFetcher<T> fetcher,
     this.policy,
     this.tags,
+    this.codec,
+    this.owner,
     this.group,
     this.label,
   }) : _fetcher = null,
@@ -195,9 +199,11 @@ final class DataQuery<T> {
     required Object? item,
     this.policy,
     this.tags,
+    this.codec,
     this.label,
   }) : _fetcher = null,
        _resultFetcher = null,
+       owner = null,
        _batch = batch,
        _item = item,
        group = null;
@@ -212,6 +218,19 @@ final class DataQuery<T> {
   /// Names for groups of queries, for [DataClient.invalidateTags]. `null` keeps
   /// the tags already in use for this key.
   final Set<String>? tags;
+
+  /// Saves the value in [ClientConfig.store], so it is there after a restart.
+  /// `null` keeps the codec already in use for this key, and otherwise keeps the
+  /// value in memory only.
+  final ValueCodec<T>? codec;
+
+  /// Keeps the value in your app's own tables instead of a separate copy.
+  ///
+  /// A loaded value is saved there first and then read back, and changes that
+  /// your app makes to the tables are shown too. [QueryPolicy.maxAge] does not
+  /// apply, because the records are your app's data. Until a load succeeds they
+  /// count as stale.
+  final RecordOwner<T>? owner;
 
   /// Queries in the same group share a request limit. Use the host name if your
   /// app talks to several servers. `null` applies only the overall limit.

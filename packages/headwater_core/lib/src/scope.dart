@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:meta/meta.dart';
 
 /// Identifies whose data a client is reading.
@@ -28,6 +30,12 @@ final class DataScope {
   /// The access level. Change it when a user's permissions change, so data
   /// loaded with the old permissions is no longer visible.
   final String partition;
+
+  /// A stable text form, the same on every platform and in every run.
+  ///
+  /// It contains the scope's values, so do not log it.
+  String get canonical =>
+      jsonEncode([environment, tenant, principal, partition]);
 
   @override
   bool operator ==(Object other) =>

@@ -1,0 +1,38 @@
+name: offline_catalog
+description: Example app that shows a product catalog with and without a connection.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  drift: ^2.32.0
+  drift_flutter: ^0.3.0
+  flutter:
+    sdk: flutter
+  headwater_drift:
+    path: ../../packages/headwater_drift
+  headwater_flutter:
+    path: ../../packages/headwater_flutter
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  build_runner: ^2.4.0
+  drift_dev: ^2.32.0
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  lints: ^6.0.0
+
+# The headwater packages are not on pub.dev, so use the ones in this repository.
+dependency_overrides:
+  headwater:
+    path: ../../packages/headwater
+  headwater_core:
+    path: ../../packages/headwater_core
+
+flutter:
+  uses-material-design: true

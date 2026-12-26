@@ -2,16 +2,16 @@
 
 Maintainer document. Do not link to it from public text.
 
-**Now:** M2 is built and waits for review. **Next:** M3, after approval. It
-starts with a spike: can our tables join an app's own Drift database, with the
-app's migrations and transactions?
+**Now:** M3 is built and waits for review. **Next:** M4, after approval. Its first
+test: a record shared by two lists, changed by an optimistic edit and by a late
+response, ends with one correct value in both.
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
 | M0 | Workspace, repository files, checks, CI, command-line example | `headwater_core`, `headwater` | Done locally. CI has not run |
 | M1 | Scope, keys, clock, cancellation, memory cache, shared requests, stale-while-revalidate | | Done locally |
 | M2 | All read modes, scheduler, deadlines, retries, polling, tags, basic mutations. Developer preview | `headwater_dio`, `headwater_testing` | Done locally |
-| M3 | Disk cache, app-owned database, widgets. Starts with a spike on adding our tables to an app's Drift database | `headwater_drift`, `headwater_flutter` | |
+| M3 | Disk cache, app-owned database, widgets. Starts with a spike on adding our tables to an app's Drift database | `headwater_drift`, `headwater_flutter` | Done locally. Not run on Android |
 | M4 | Paging, normalized records, optimistic edits. Flutter preview | `headwater_entities` | |
 | M5 | Live topics, gap recovery, bounded buffers. Live preview | `headwater_realtime` | |
 | M6 | Outbox, commands, groups, conflicts, `examples/pos_register`. Offline preview | `headwater_sync` | |
@@ -22,6 +22,32 @@ app's migrations and transactions?
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
+
+## Evidence: M3, 2026-12-26
+
+Same machine and SDKs as below. Drift 2.32.0 and 2.36.0. Spike and decisions:
+[ADR 5](adr/0005-disk-and-app-database.md).
+
+| Requirement | Evidence |
+|---|---|
+| Restart offline shows saved content | `examples/offline_catalog`, one scenario run as a widget test, and as an integration test on the iOS 27 simulator (iPhone 18 Pro Max) and macOS |
+| Database mode shows only committed state | `records_test.dart` in `headwater_drift` |
+| App's schema still validates | `catalog_test.dart` in the example, with the default options |
+| T04, on disk | `storage_test.dart` in `headwater`, store contract suite, and the shop change in the example |
+| T15 | `widgets_test.dart` in `headwater_flutter`: 50 screens, off screen, hidden app |
+| T16, cache and events | `storage_test.dart`. Data on disk is not encrypted |
+| T17, cache part | Failing, hanging and damaged stores in `storage_test.dart` and `cache_store_test.dart`, including a killed process |
+| Random runs with restarts | `random_storage_test.dart`, 300 seeds |
+
+- `dart run tool/check.dart`: all 19 steps pass, in about 30 seconds.
+- 21 bugs planted in scratch copies are all caught. Three were missed at first
+  and led to new tests: a save after the user left, another user's data on
+  return, and a new subscription for each build.
+- Bugs found and fixed: an outdated disk copy that returned after a failed write,
+  and a crash when a client is created in Node.js programs that replace `self`.
+- The Drift tests pass with Drift 2.32.0 and sqlite3 3.1.5, the lowest allowed.
+- `dart pub publish --dry-run` on copies without `publish_to`: 0 warnings for
+  all six packages.
 
 ## Evidence: M2, 2026-12-26
 
@@ -70,7 +96,14 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
 
 - CI has never run. It needs the GitHub repository. Windows, Linux and Dart
   3.10.0 are therefore untested.
-- Web is tested in Node.js, not in a browser. No device has been tested.
+- Web is tested in Node.js, not in a browser. Saving on disk has not run on the
+  web at all, only compiled.
+- Android has not been run, and neither has a physical device.
+- Flutter 3.38.0, the lowest allowed, has not been run. Its source was checked
+  for the one newer API that the widgets needed.
+- `TickerMode.of` is deprecated. Replace it when the lowest Flutter is 3.41.
+- `flutter_test` holds `test` back for the whole workspace.
+- Clients or isolates that share one store are not coordinated.
 - The Dio adapter has not run in a browser. Only its failure mapping is tested in
   Node.js.
 - Invalidating faster than a request completes keeps restarting it. Revisit when

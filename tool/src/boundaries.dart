@@ -9,11 +9,13 @@ const allowedDependencies = <String, Set<String>>{
   'headwater_core': {},
   'headwater': {'headwater_core'},
   'headwater_dio': {'headwater_core'},
+  'headwater_drift': {'headwater_core'},
+  'headwater_flutter': {'headwater'},
   'headwater_testing': {'headwater_core'},
 };
 
 /// Packages that may use Flutter.
-const flutterPackages = <String>{};
+const flutterPackages = {'headwater_flutter'};
 
 /// Files that may import `dart:io`, and why.
 const _allowedPlatformFiles = {

@@ -22,6 +22,13 @@ final class _Session {
   /// Writes by lane, in the order they were made. The first one is active.
   final Map<String, List<_MutationRun<Object?, Object?>>> lanes = {};
 
+  /// The last save for each key with an owner. They run one after another, and
+  /// never fail.
+  final Map<QueryKey, Future<void>> saves = {};
+
+  /// Keys the server denied. Their records are not shown until it allows them.
+  final Set<QueryKey> denied = {};
+
   /// How often the user was signed in again.
   int signIns = 0;
   Future<bool>? signingIn;
@@ -54,6 +61,26 @@ final class _Session {
     signedIn ? signIns++ : _signInFailed = true;
     client._pumpAll();
     return signedIn;
+  }
+
+  /// Runs [action] after earlier saves for [key].
+  Future<void> saveInOrder(QueryKey key, Future<void> Function() action) {
+    final done = Completer<void>();
+    final previous = saves[key] ?? Future.value();
+    late final Future<void> last;
+    last = done.future.then((_) {}, onError: (_) {}).then((_) {
+      if (identical(saves[key], last)) saves.remove(key);
+    });
+    saves[key] = last;
+    previous.then((_) async {
+      try {
+        await action();
+        done.complete();
+      } on Object catch (error, stack) {
+        done.completeError(error, stack);
+      }
+    });
+    return done.future;
   }
 
   void detachWork(DataFailure reason) {

@@ -10,6 +10,9 @@
 - Load data early with `prefetch`, and many items at once with `QueryBatch`.
 - Keep data current with `invalidate`, `invalidateTags`, `evict`, `revalidate`
   and polling.
+- Save values on disk with a `codec` and `ClientConfig.store`, so they are there
+  after a restart.
+- Keep loaded values in your app's own tables with an `owner`.
 - Send writes with `mutate`. Each one ends as confirmed, rejected, uncertain or
   cancelled.
 - Switch users safely with `changeScope`, and sign in again when a session ends.

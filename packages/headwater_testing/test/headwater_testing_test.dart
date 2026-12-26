@@ -1,5 +1,6 @@
 import 'package:headwater_core/headwater_core.dart';
 import 'package:headwater_testing/headwater_testing.dart';
+import 'package:headwater_testing/store_contract.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -21,6 +22,8 @@ void main() {
     await source.fail(1, StateError('x'));
     await failed;
   });
+
+  testCacheStore(MemoryCacheStore.new);
 
   test('the observer keeps and counts events', () {
     final observer = RecordingObserver()

@@ -14,6 +14,8 @@ Depend on this package directly to write an adapter.
 | `CancelSignal` | Tells work that its result is no longer needed |
 | `QueryContext`, `MutationContext` | What a request knows about itself |
 | `FetchResult`, `ResponseInfo` | A loaded or confirmed value, and how it may be cached |
+| `ValueCodec`, `CacheStore` | How values are saved on disk |
+| `RecordOwner` | Connects a query to an app's own records |
 | `Clock` | A replaceable source of time |
 | `DataObserver` | Receives diagnostic events without private data |
 

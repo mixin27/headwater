@@ -1,0 +1,6 @@
+## 0.1.0-dev.1
+
+- Provide a client with `DataClientScope`, which also follows the app's
+  lifecycle.
+- Build from a query with `QueryBuilder`, or from part of one with
+  `QuerySelector`.

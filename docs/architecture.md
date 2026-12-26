@@ -7,10 +7,15 @@ page and the [ADRs](adr/) override it where they differ.
 
 | Package | Depends on | Owns |
 |---|---|---|
-| `headwater_core` | `meta` | Scope, keys, clock, cancellation, snapshots, failures, observer. Later also storage contracts |
-| `headwater` | core | Client, queries, scheduler, retries, writes, memory cache |
+| `headwater_core` | `meta` | Scope, keys, clock, cancellation, snapshots, failures, observer, codecs, storage contracts |
+| `headwater` | core | Client, queries, scheduler, retries, writes, memory cache, order of disk work |
 | `headwater_dio` | core, `dio`, `http_parser` | HTTP requests, cache headers, failure mapping |
-| `headwater_testing` | core, `test` | Fake source, observer, HTTP adapter suite |
+| `headwater_drift` | core, `drift` | Cache tables, connection to an app's tables |
+| `headwater_flutter` | `headwater`, Flutter | Client scope, builders, app lifecycle |
+| `headwater_testing` | core, `test` | Fake source, observer, store, adapter suites |
+
+`examples/offline_catalog` is outside the workspace, because it needs a newer
+Flutter and code generation. It resolves its own dependencies, like a user's app.
 
 Adapters depend on core only. `tool/src/boundaries.dart` holds the allowed
 dependencies.
@@ -41,7 +46,8 @@ dependencies.
 | `entry.dart` | State, readers, watchers and the timer of one key |
 | `execution.dart` | One request with its deadline, retries and cancellation |
 | `scheduler.dart` | Slots and the waiting queue, for reads and for writes |
-| `session.dart` | Signing in again, once per scope |
+| `disk.dart` | Calls to the store, one at a time, with a time limit |
+| `session.dart` | Signing in again, once per scope. Saves to an app's records |
 | `batch.dart` | Combining items into one request |
 | `mutation.dart` | Writes, lanes and outcomes |
 
@@ -60,3 +66,4 @@ to free its slot while it waits, and to find queries that wait for each other.
 - [ADR 2](adr/0002-spec-corrections.md): corrections to the spec
 - [ADR 3](adr/0003-operation-model.md): commands and atomic groups
 - [ADR 4](adr/0004-requests-and-writes.md): how requests run and writes end
+- [ADR 5](adr/0005-disk-and-app-database.md): saving on disk
