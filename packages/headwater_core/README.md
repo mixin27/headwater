@@ -3,7 +3,7 @@
 The shared types behind [headwater](https://pub.dev/packages/headwater). Most
 apps should use `headwater`, which includes everything here.
 
-Depend on this package directly to write an adapter, or to use its test clock.
+Depend on this package directly to write an adapter.
 
 | Type | Purpose |
 |---|---|
@@ -12,6 +12,8 @@ Depend on this package directly to write an adapter, or to use its test clock.
 | `DataSnapshot` | A value with its age, activity and last failure |
 | `DataFailure` | Typed failures that are safe to log |
 | `CancelSignal` | Tells work that its result is no longer needed |
+| `QueryContext`, `MutationContext` | What a request knows about itself |
+| `FetchResult`, `ResponseInfo` | A loaded or confirmed value, and how it may be cached |
 | `Clock` | A replaceable source of time |
 | `DataObserver` | Receives diagnostic events without private data |
 

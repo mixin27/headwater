@@ -1,4 +1,4 @@
-/// A data client that shares duplicate requests, serves cached data while it
+/// A data client that shares and retries requests, serves cached data while it
 /// refreshes, and keeps late responses from overwriting newer data.
 ///
 /// ```dart
@@ -15,5 +15,26 @@ library;
 
 export 'package:headwater_core/headwater_core.dart';
 
-export 'src/client.dart' show ClientConfig, ClientStats, DataClient, ReadHandle;
-export 'src/query.dart' show DataQuery, Fetcher, QueryContext, QueryPolicy;
+export 'src/client.dart'
+    show
+        BatchItem,
+        ClientConfig,
+        ClientStats,
+        DataClient,
+        DataMutation,
+        DataQuery,
+        MutationCancelled,
+        MutationConfirmed,
+        MutationHandle,
+        MutationOutcome,
+        MutationRejected,
+        MutationStatus,
+        MutationUncertain,
+        PrefetchHandle,
+        PrefetchOutcome,
+        QueryBatch,
+        QueryPolicy,
+        ReadHandle,
+        ReadMode,
+        RequestPriority,
+        RetryPolicy;

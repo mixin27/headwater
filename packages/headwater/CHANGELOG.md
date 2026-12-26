@@ -2,7 +2,14 @@
 
 - Load data with `fetch`, `fetchOnce`, `start` and `refresh`. Reads of the same
   key share one request.
-- Follow data with `watch`, and read memory with `peek`.
+- Follow data with `watch` and `watchDependent`, and read memory with `peek`.
+- Choose how each read uses the cache with seven read modes.
 - Control how long data is fresh, kept and usable with `QueryPolicy`.
-- Update cached data with `invalidate` and `evict`, by key or key prefix.
-- Switch users safely with `changeScope`.
+- Retry temporary failures, with a time limit for each request.
+- Limit how many requests run at once, with the most important ones first.
+- Load data early with `prefetch`, and many items at once with `QueryBatch`.
+- Keep data current with `invalidate`, `invalidateTags`, `evict`, `revalidate`
+  and polling.
+- Send writes with `mutate`. Each one ends as confirmed, rejected, uncertain or
+  cancelled.
+- Switch users safely with `changeScope`, and sign in again when a session ends.

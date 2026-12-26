@@ -5,9 +5,12 @@ takes care of the parts that are easy to get wrong:
 
 - **One request for many readers.** Reads of the same data share a request.
 - **Fast screens.** Cached data shows at once while a refresh runs.
-- **Failures keep your data.** A failed refresh does not blank the screen.
+- **Failures keep your data.** A failed refresh does not blank the screen, and
+  temporary problems are retried.
 - **No late surprises.** A slow old response never overwrites newer data, and
   one user's data never appears for another.
+- **Honest writes.** A write is confirmed, rejected or uncertain. One that may
+  have worked is never sent twice behind your back.
 
 It works with any function that returns a `Future`, and with any state
 management. There is no code generation.
@@ -28,10 +31,12 @@ client.watch(products).listen(render);
 
 | Package | Use it for |
 |---|---|
-| [headwater](packages/headwater) | Loading, sharing, caching and watching data |
-| [headwater_core](packages/headwater_core) | The shared types, for writing adapters and tests |
+| [headwater](packages/headwater) | Loading, caching, watching and changing data |
+| [headwater_dio](packages/headwater_dio) | HTTP with Dio, including cache headers and precise failures |
+| [headwater_testing](packages/headwater_testing) | Testing code that uses headwater |
+| [headwater_core](packages/headwater_core) | The shared types, for writing adapters |
 
-Both are pure Dart and work without Flutter.
+All are pure Dart and work without Flutter.
 
 ## Try it
 

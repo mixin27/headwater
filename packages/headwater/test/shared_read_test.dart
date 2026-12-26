@@ -17,7 +17,7 @@ void main() {
 
     first.cancel();
     await expectLater(first.result, throwsA(isA<CancelledFailure>()));
-    expect(source.calls.single.cancelled, isFalse);
+    expect(source.calls.single.isCancelled, isFalse);
     await source.succeed(0, 'v1');
     expect(await second.result, 'v1');
 
@@ -64,7 +64,7 @@ void main() {
         expectLater(
           h.client.fetch(query(source)),
           throwsA(
-            isA<FetchFailure>().having((f) => f.cause, 'cause', 'offline'),
+            isA<FetchFailure>().having((f) => f.cause, 'cause', 'failed'),
           ),
         ),
     ];
@@ -90,7 +90,7 @@ void main() {
       ..cancel()
       ..cancel();
     await settle();
-    expect(source.calls.single.cancelled, isTrue);
+    expect(source.calls.single.isCancelled, isTrue);
     expect(
       h.observer.kinds.where((k) => k == DataEventKind.fetchCancelled),
       hasLength(1),
@@ -117,9 +117,9 @@ void main() {
     final read = h.client.start(query(source));
     await settle();
     await subscription.cancel();
-    expect(source.calls.single.cancelled, isFalse);
+    expect(source.calls.single.isCancelled, isFalse);
     read.cancel();
-    expect(source.calls.single.cancelled, isTrue);
+    expect(source.calls.single.isCancelled, isTrue);
   });
 
   test('a fetcher that throws synchronously becomes a failure', () async {
@@ -187,7 +187,7 @@ void main() {
     final forced = h.client.refresh(item, supersede: true);
     await settle();
     expect(source.calls, hasLength(3));
-    expect(source.calls[1].cancelled, isTrue);
+    expect(source.calls[1].isCancelled, isTrue);
     await source.succeed(1, 'old');
     expect(h.client.peek(item).valueOrNull, 'v1');
     await source.succeed(2, 'v3');

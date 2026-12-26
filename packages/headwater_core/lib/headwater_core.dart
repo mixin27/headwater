@@ -9,6 +9,17 @@ export 'src/clock.dart' show Clock, SystemClock;
 export 'src/failure.dart';
 export 'src/observer.dart' show DataEvent, DataEventKind, DataObserver;
 export 'src/query_key.dart' show QueryKey;
+export 'src/request.dart'
+    show
+        Fetched,
+        FetchResult,
+        Fetcher,
+        MutationContext,
+        NotModified,
+        QueryContext,
+        ResponseInfo,
+        ResultFetcher,
+        Validators;
 export 'src/scope.dart' show DataScope;
 export 'src/snapshot.dart'
     show Absent, DataSnapshot, DataValue, FetchActivity, Freshness, Present;

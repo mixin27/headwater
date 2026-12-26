@@ -1,0 +1,8 @@
+/// Test helpers for code that uses headwater.
+library;
+
+export 'package:headwater_core/testing.dart';
+
+export 'src/fake_source.dart' show FakeCall, FakeSource;
+export 'src/recording_observer.dart' show RecordingObserver;
+export 'src/settle.dart' show settle;

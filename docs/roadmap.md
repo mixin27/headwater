@@ -2,14 +2,15 @@
 
 Maintainer document. Do not link to it from public text.
 
-**Now:** M0 and M1 are built and wait for review. **Next:** M2, after approval.
-First test to write for M2: T06, queue limits and priority in the scheduler.
+**Now:** M2 is built and waits for review. **Next:** M3, after approval. It
+starts with a spike: can our tables join an app's own Drift database, with the
+app's migrations and transactions?
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
 | M0 | Workspace, repository files, checks, CI, command-line example | `headwater_core`, `headwater` | Done locally. CI has not run |
 | M1 | Scope, keys, clock, cancellation, memory cache, shared requests, stale-while-revalidate | | Done locally |
-| M2 | All read modes, scheduler, deadlines, retries, polling, tags, basic mutations. Developer preview | `headwater_dio`, `headwater_testing` | |
+| M2 | All read modes, scheduler, deadlines, retries, polling, tags, basic mutations. Developer preview | `headwater_dio`, `headwater_testing` | Done locally |
 | M3 | Disk cache, app-owned database, widgets. Starts with a spike on adding our tables to an app's Drift database | `headwater_drift`, `headwater_flutter` | |
 | M4 | Paging, normalized records, optimistic edits. Flutter preview | `headwater_entities` | |
 | M5 | Live topics, gap recovery, bounded buffers. Live preview | `headwater_realtime` | |
@@ -21,6 +22,28 @@ First test to write for M2: T06, queue limits and priority in the scheduler.
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
+
+## Evidence: M2, 2026-12-26
+
+Same machine and SDKs as below. Dio 5.9.0 and 5.11.1.
+
+| Requirement | Evidence in `packages/headwater/test` |
+|---|---|
+| Policy matrix | `read_modes_test.dart`: 7 modes with 4 cache states. The 4 that can fail on the network also run offline |
+| T06, limits and priority | `scheduler_test.dart`, with 60 random seeds |
+| Deadlines, retries, signing in | `retry_test.dart` |
+| Partial batches, cycles, polling, reconnect, tags | `live_reads_test.dart` |
+| Online writes | `mutation_test.dart` |
+| HTTP against a local server | `packages/headwater_dio/test/dio_test.dart` |
+
+- `dart run tool/check.dart`: all 15 steps pass, in about 20 seconds.
+- 18 bugs planted in scratch copies were each caught. One, a lane that sends in
+  the wrong order, was missed at first and led to a new test.
+- The Dio tests pass with Dio 5.9.0, the lowest allowed version.
+- Outside consumer: runs with `meta` 1.16.0 and Dio 5.9.0 and with the newest,
+  and compiles for web.
+- `dart pub publish --dry-run` on copies without `publish_to`: 0 warnings for
+  all four packages.
 
 ## Evidence: M0 and M1, 2026-12-26
 
@@ -48,8 +71,9 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
 - CI has never run. It needs the GitHub repository. Windows, Linux and Dart
   3.10.0 are therefore untested.
 - Web is tested in Node.js, not in a browser. No device has been tested.
-- A fetcher that never finishes keeps its readers waiting until M2 adds
-  deadlines. The README tells users to set a timeout.
-- Invalidating faster than a request completes keeps restarting it. Revisit with
-  the scheduler in M2.
+- The Dio adapter has not run in a browser. Only its failure mapping is tested in
+  Node.js.
+- Invalidating faster than a request completes keeps restarting it. Revisit when
+  live updates arrive in M5.
+- Writes are lost when the app stops, until M6.
 - Package names are not reserved until they are published.

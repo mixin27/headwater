@@ -1,62 +1,42 @@
-import 'dart:async';
+import 'dart:math';
 
 import 'package:headwater/headwater.dart';
-import 'package:headwater_core/testing.dart';
+import 'package:headwater_testing/headwater_testing.dart';
 import 'package:test/test.dart';
 
-/// Lets every queued microtask and stream event run.
-Future<void> settle() => pumpEventQueue();
-
-/// One call to a fetcher, finished by the test.
-class Call<T> {
-  Call(this.context);
-  final QueryContext context;
-  final Completer<T> completer = Completer<T>();
-
-  bool get cancelled => context.cancelSignal.isCancelled;
-}
-
-/// Records fetcher calls and leaves them open.
-class FakeSource<T> {
-  final List<Call<T>> calls = [];
-
-  Future<T> fetch(QueryContext context) {
-    final call = Call<T>(context);
-    calls.add(call);
-    return call.completer.future;
-  }
-
-  Future<void> succeed(int index, T value) {
-    calls[index].completer.complete(value);
-    return settle();
-  }
-
-  Future<void> fail(int index, [Object error = 'offline']) {
-    calls[index].completer.completeError(error);
-    return settle();
-  }
-}
-
-class RecordingObserver implements DataObserver {
-  final List<DataEvent> events = [];
-  Iterable<DataEventKind> get kinds => events.map((e) => e.kind);
-
-  @override
-  void onEvent(DataEvent event) => events.add(event);
-}
+export 'package:headwater_testing/headwater_testing.dart';
 
 const alice = DataScope(tenant: 't', principal: 'alice');
 const bob = DataScope(tenant: 't', principal: 'bob');
 
+const offline = TransportFailure(TransportProblem.offline);
+const unavailable = TransportFailure(TransportProblem.server, statusCode: 503);
+const signedOut = AccessFailure(AccessProblem.unauthenticated);
+
 /// A client on a fake clock that must end with nothing left running.
 class Harness {
-  Harness({int maxInactive = 256}) {
+  Harness({
+    int maxInactive = 256,
+    int maxReads = 6,
+    int maxBackground = 2,
+    int maxMutations = 4,
+    int maxWaiting = 256,
+    QueryPolicy policy = const QueryPolicy(),
+    Future<bool> Function(DataScope scope)? onUnauthenticated,
+  }) {
     client = DataClient(
       scope: alice,
       config: ClientConfig(
         clock: clock,
+        defaultPolicy: policy,
         maxInactiveQueries: maxInactive,
+        maxConcurrentReads: maxReads,
+        maxBackgroundReads: maxBackground,
+        maxConcurrentMutations: maxMutations,
+        maxWaiting: maxWaiting,
+        onUnauthenticated: onUnauthenticated,
         observers: [observer],
+        random: Random(1),
       ),
     );
     addTearDown(() async {
@@ -68,20 +48,47 @@ class Harness {
   }
 
   static const empty =
-      'ClientStats(queries: 0, requests: 0, watchers: 0, reads: 0)';
+      'ClientStats(queries: 0, requests: 0, watchers: 0, reads: 0, '
+      'mutations: 0)';
 
   final FakeClock clock = FakeClock();
   final RecordingObserver observer = RecordingObserver();
   late final DataClient client;
+
+  /// Queued work runs before time passes, as in a real event loop.
+  Future<void> advance(Duration duration) async {
+    await settle();
+    clock.advance(duration);
+    await settle();
+  }
+
+  /// Loads [query] from [source], replacing any cached value.
+  Future<void> load<T>(FakeSource<T> source, DataQuery<T> query, T value) =>
+      loadWith(source, query, Fetched(value));
+
+  Future<void> loadWith<T>(
+    FakeSource<T> source,
+    DataQuery<T> query,
+    FetchResult<T> result,
+  ) async {
+    final read = client.refresh(query);
+    await settle();
+    await source.finish(source.calls.length - 1, result);
+    await read;
+  }
 }
 
 DataQuery<T> query<T>(
   FakeSource<T> source, {
   List<Object?> key = const ['item'],
   QueryPolicy? policy,
-}) => DataQuery<T>(
+  Set<String>? tags,
+  String? group,
+}) => DataQuery<T>.withInfo(
   key: QueryKey(key),
-  fetcher: source.fetch,
+  fetcher: source.fetchWithInfo,
   policy: policy,
+  tags: tags,
+  group: group,
   label: 'item',
 );

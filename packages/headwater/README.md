@@ -1,8 +1,8 @@
 # headwater
 
-A data client for Dart and Flutter that shares duplicate requests, serves
-cached data while it refreshes, and keeps late responses from overwriting newer
-data.
+A data client for Dart and Flutter. It shares and retries requests, serves
+cached data while it refreshes, keeps late responses from overwriting newer
+data, and reports honestly how each write ended.
 
 It works with any function that returns a `Future`. It needs no code generation,
 database or particular state management.
@@ -30,82 +30,173 @@ final subscription = client.watch(products).listen((snapshot) {
 });
 ```
 
-## Operations
+For HTTP, [headwater_dio](https://pub.dev/packages/headwater_dio) handles
+cancellation, cache headers and failures for you.
+
+## Reading
 
 | Call | What it does |
 |---|---|
-| `fetch` | Returns a cached value if there is one, else loads it. A stale value is returned at once and refreshed in the background |
+| `fetch` | Returns a value, from the cache or the network |
 | `fetchOnce` | The same, without creating a `DataQuery` first |
 | `start` | The same, and the read can be cancelled |
 | `watch` | A stream with the current snapshot, then every change |
+| `watchDependent` | Watches a query that needs another query's value |
 | `peek` | What is in memory now. Never starts a request |
 | `refresh` | Waits for a current value from the source |
-| `invalidate` | Marks values as out of date. Watched values reload now |
-| `evict` | Removes values |
-| `changeScope` | Switches user, tenant or access level |
-| `close` | Stops all work |
+| `prefetch` | Loads data early, after more important work |
 
-`fetch` can return a stale value. After saving a change, use `refresh`, or
-`invalidate` for data that is on screen.
+### Read modes
 
-## How long data is kept
+The mode decides how a read uses the cache. Set it in a policy, or for one read:
+`client.fetch(products, mode: ReadMode.networkFirst)`.
+
+| Mode | Fresh value | Stale value | No usable value |
+|---|---|---|---|
+| `staleWhileRevalidate` (default) | Returned | Returned, then refreshed | Waits |
+| `cacheFirst` | Returned | Waits | Waits |
+| `networkFirst` | Waits. Used if offline | Waits. Used if offline | Waits |
+| `networkOnly` | Waits | Waits | Waits |
+| `cacheAndNetwork` | Returned, then refreshed | Returned, then refreshed | Waits |
+| `cacheOnly` | Returned | Returned | Fails |
+| `noStore` | Waits. Nothing is shared or kept | Same | Same |
+
+With the default mode, `fetch` can return a stale value. After saving a change,
+use `refresh`, or watch the data.
+
+### How long data is kept
 
 ```dart
 const QueryPolicy(
   staleTime: Duration(seconds: 30),    // served without a refresh
   retentionTime: Duration(minutes: 5), // kept in memory when unused
   maxAge: Duration(hours: 24),         // never served at or past this age
+  timeout: Duration(seconds: 30),      // includes waiting and retries
+  retry: RetryPolicy(maxAttempts: 3),
 );
 ```
 
 These are the defaults. Set a policy on a query, or change the default in
-`ClientConfig`. The client keeps at most 256 unused values and removes the least
-recently used first.
+`ClientConfig`. The client keeps at most 256 unused values.
+
+### Keeping data current
+
+```dart
+client.invalidate(QueryKey(['products']), exact: false); // by key prefix
+client.invalidateTags({'products'});                     // by tag
+client.evict(QueryKey(['products', 7]));                 // remove it
+client.watch(orders, pollInterval: const Duration(seconds: 10));
+client.revalidate(); // when the app resumes or the connection returns
+```
+
+Watched data reloads right away. Other data reloads when next read. Pausing a
+stream subscription also pauses its polling.
+
+### Loading many items at once
+
+```dart
+final prices = QueryBatch<String, Price>(
+  load: (context, ids) async => {
+    for (final price in await api.prices(ids)) price.id: BatchItem.value(price),
+  },
+);
+
+client.watch(prices.query(QueryKey(['price', id]), id));
+```
+
+Items needed within 10 ms share a request. Each is cached on its own, and one
+failed item does not affect the others.
+
+## Writing
+
+```dart
+final sell = DataMutation<Sale, Receipt>(
+  send: (sale, context) => api.sell(sale, id: context.operationId),
+  invalidatesTags: {'stock'},
+);
+
+switch (await client.mutate(sell, sale).outcome) {
+  case MutationConfirmed(:final value):
+    showReceipt(value);
+  case MutationRejected(:final failure):
+    showError(failure); // it had no effect
+  case MutationUncertain():
+    askToCheck(); // it may have worked
+  case MutationCancelled():
+    break;
+}
+```
+
+`MutationUncertain` means the request was sent but no clear answer came back.
+Such a write is not sent again unless you set `safeToRepeat: true`. Do that only
+if your server stores the operation ID with the change and ignores repeats.
+
+Set `lane` to send changes to the same item one at a time, in order.
+
+Writes are kept in memory only. If the app stops, unsent writes are lost.
+
+## Failures
+
+Reads fail with a `DataFailure`. In a watched stream, failures arrive in
+`snapshot.failure`, and the stream continues.
+
+Throw one of these in your own functions, so that headwater knows what to do:
+
+| Failure | Retried | A write may have worked |
+|---|---|---|
+| `TransportFailure`, offline | Yes | No |
+| `TransportFailure`, rate limited | Yes, after the wait the server asked for | No |
+| `TransportFailure`, timeout or interrupted | Yes | Yes |
+| `TransportFailure`, server | With 502, 503, 504 or no status | Yes |
+| `AccessFailure` | After signing in again | No |
+| `RejectedFailure` | No | No |
+| `DataFormatFailure` | No | Yes |
+
+Anything else becomes a `FetchFailure`, which is not retried.
 
 ## Signing in and out
 
 ```dart
-await client.changeScope(DataScope(tenant: 'shop7', principal: user.id));
+final client = DataClient(
+  scope: DataScope(tenant: 'shop7', principal: user.id),
+  config: ClientConfig(onUnauthenticated: (scope) => auth.refreshToken()),
+);
+
+await client.changeScope(DataScope(tenant: 'shop7', principal: other.id));
 ```
 
-The switch is immediate. Waiting reads fail with `ScopeChangedFailure`, streams
-end after an empty snapshot, and late responses for the old user are ignored.
+`onUnauthenticated` runs once, however many requests were denied. If it returns
+`true`, they are sent again.
+
+`changeScope` is immediate. Waiting reads fail with `ScopeChangedFailure`,
+streams end after an empty snapshot, and late responses for the old user are
+ignored. Unsent writes are rejected, and writes on their way become uncertain.
 The old user's values are removed unless you pass `purge: false`.
 
 Load data with the credentials that match `context.scope`.
 
+## Limits
+
+The client runs 6 reads at once, at most 2 of them prefetches or background
+refreshes, and 4 writes. Data on screen goes first, and waiting work rises in
+priority over time. Give queries a `group`, such as the host name, to run at
+most 4 at once for each. All of this can be changed in `ClientConfig`.
+
 ## Cancelling requests
 
-`context.cancelSignal` triggers when nobody needs a result anymore. Connect it
-to your HTTP client to stop the transfer. With Dio:
-
-```dart
-fetcher: (context) async {
-  final token = CancelToken();
-  context.cancelSignal.whenCancelled.then((_) => token.cancel());
-  final response = await dio.get<List<dynamic>>(
-    '/products',
-    cancelToken: token,
-  );
-  return parseProducts(response.data!);
-},
-```
-
-## Failures
-
-Reads fail with a `DataFailure`. If your fetcher throws, you get a
-`FetchFailure` whose `cause` is the original error. In a watched stream,
-failures arrive in `snapshot.failure`, and the stream continues.
+`context.cancelSignal` triggers when nobody needs a result anymore, or when time
+runs out. Connect it to your HTTP client to stop the transfer. If you do not,
+the late result is still ignored.
 
 ## Good to know
 
-- Values are kept in memory only, and are lost when the app stops.
-- Each client and each isolate has its own cache and requests.
-- Failed requests are not retried automatically, and there is no built-in
-  timeout. Set a timeout in your HTTP client.
+- Values and writes are kept in memory only, and are lost when the app stops.
+- Each client and each isolate has its own cache, requests and limits.
 - Queries with equal keys must have the same type. If Dart infers the type from
   a `Future<void>` return, write it out: `fetchOnce<Product>(...)`.
 - Do not change a cached list or object. Every reader receives the same one.
+- A fetcher may read other queries through the client. Queries that wait for
+  each other fail with a `ConfigurationFailure`.
 
 ## Platforms
 

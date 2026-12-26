@@ -28,7 +28,7 @@ void main() {
       h.client.invalidate(item.key);
       await settle();
       expect(source.calls, hasLength(2));
-      expect(source.calls[0].cancelled, isTrue);
+      expect(source.calls[0].isCancelled, isTrue);
 
       await source.succeed(1, 'new');
       await source.succeed(0, 'old');
@@ -150,7 +150,7 @@ void main() {
       expect(h.client.peek(item).hasValue, isFalse);
       await change;
       await read;
-      expect(source.calls[1].cancelled, isTrue);
+      expect(source.calls[1].isCancelled, isTrue);
       expect(seen.last.hasValue, isFalse);
       expect(seen.last.failure, isA<ScopeChangedFailure>());
       expect(done, isTrue);
@@ -238,7 +238,7 @@ void main() {
       await Future.wait([h.client.close(), h.client.close()]);
       await read;
       await done;
-      expect(source.calls.single.cancelled, isTrue);
+      expect(source.calls.single.isCancelled, isTrue);
       await source.succeed(0, 'late');
       expect(h.client.stats.toString(), Harness.empty);
 

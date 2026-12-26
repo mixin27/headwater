@@ -1,7 +1,7 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:headwater/headwater.dart';
-import 'package:headwater_core/testing.dart';
 import 'package:test/test.dart';
 
 import 'support/harness.dart';
@@ -10,15 +10,9 @@ const _policy = QueryPolicy(
   staleTime: Duration(seconds: 10),
   retentionTime: Duration(days: 1),
   maxAge: Duration(seconds: 60),
+  // Limits and timeouts have their own tests.
+  timeout: Duration(days: 1),
 );
-
-/// Runs queued work without real timers, which are slow in Node.js. Nothing
-/// here waits on one, because the client uses a fake clock.
-Future<void> _drain() async {
-  for (var i = 0; i < 30; i++) {
-    await null;
-  }
-}
 
 /// What a plain, one-step-at-a-time cache would hold for one key.
 class _Model {
@@ -42,10 +36,15 @@ Future<String?> _run(int seed, int steps) async {
   final clock = FakeClock();
   final client = DataClient(
     scope: alice,
-    config: ClientConfig(clock: clock, defaultPolicy: _policy),
+    config: ClientConfig(
+      clock: clock,
+      defaultPolicy: _policy,
+      maxConcurrentReads: 1000,
+      maxBackgroundReads: 1000,
+    ),
   );
   final log = <String>[];
-  final calls = <Call<String>>[];
+  final sources = <FakeSource<String>>[];
   final names = <String>[];
   final problems = <String>[];
   var models = {'x': _Model(), 'y': _Model()};
@@ -55,14 +54,14 @@ Future<String?> _run(int seed, int steps) async {
   DataQuery<String> item(String key) => DataQuery(
     key: QueryKey([key]),
     fetcher: (context) {
-      final call = Call<String>(context);
-      final id = calls.length;
-      calls.add(call);
+      final source = FakeSource<String>();
+      final id = sources.length;
+      sources.add(source);
       names.add('${context.scope.principal}/$key/$id');
       final model = models[key]!;
       if (model.running != null) problems.add('second call for $key');
       model.running = id;
-      return call.completer.future;
+      return source.fetch(context);
     },
   );
 
@@ -128,8 +127,8 @@ Future<String?> _run(int seed, int steps) async {
         release(model);
       case 5 || 6 || 7:
         final open = [
-          for (final (i, call) in calls.indexed)
-            if (!call.completer.isCompleted) i,
+          for (final (i, source) in sources.indexed)
+            if (source.openCalls > 0) i,
         ];
         if (open.isEmpty) continue;
         final id = open[random.nextInt(open.length)];
@@ -147,9 +146,10 @@ Future<String?> _run(int seed, int steps) async {
               ..invalidated = false;
           }
         }
-        fails
-            ? calls[id].completer.completeError('offline')
-            : calls[id].completer.complete(names[id]);
+        // Not awaited: the shared settle below runs what follows.
+        unawaited(
+          fails ? sources[id].fail(0) : sources[id].succeed(0, names[id]),
+        );
       case 8:
         final evict = random.nextBool();
         log.add('${evict ? 'evict' : 'invalidate'} $key');
@@ -172,7 +172,7 @@ Future<String?> _run(int seed, int steps) async {
       default:
         continue;
     }
-    await _drain();
+    await settle();
     for (final MapEntry(key: name, value: m) in models.entries) {
       final actual = client.peek(item(name));
       final expected = usable(m) ? m.value : null;
@@ -199,7 +199,7 @@ Future<String?> _run(int seed, int steps) async {
       return const [];
     },
   );
-  await _drain();
+  await settle();
   if (client.stats.toString() != Harness.empty || clock.activeTimers != 0) {
     problems.add('left over: ${client.stats}, ${clock.activeTimers} timers');
   }

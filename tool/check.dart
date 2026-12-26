@@ -123,14 +123,18 @@ publish_to: none
 environment:
   sdk: ^3.10.0
 dependencies:
+  dio: ^5.9.0
   headwater: ${package('headwater')}
+  headwater_dio: ${package('headwater_dio')}
 dependency_overrides:
   headwater_core: ${package('headwater_core')}
 ''');
     final main = File(p.join(work.path, 'bin', 'main.dart'))
       ..createSync(recursive: true)
       ..writeAsStringSync('''
+import 'package:dio/dio.dart';
 import 'package:headwater/headwater.dart';
+import 'package:headwater_dio/headwater_dio.dart';
 
 Future<void> main() async {
   final client = DataClient();
@@ -140,8 +144,25 @@ Future<void> main() async {
     fetcher: (_) async => ++calls,
   );
   final values = await Future.wait([client.fetch(query), client.fetch(query)]);
+  final dio = Dio();
+  final unreachable = DataQuery<int>.withInfo(
+    key: QueryKey(['unreachable']),
+    policy: const QueryPolicy(retry: RetryPolicy.none()),
+    fetcher: (context) => dio.fetchQuery(
+      context,
+      'http://127.0.0.1:1/',
+      decode: (_) => 1,
+    ),
+  );
+  var problem = '';
+  try {
+    await client.fetch(unreachable);
+  } on TransportFailure catch (failure) {
+    problem = failure.problem.name;
+  }
+  dio.close();
   await client.close();
-  print('\$values \$calls');
+  print('\$values \$calls \$problem');
 }
 ''');
     // Test tooling raises versions inside the workspace, so the lowest versions
@@ -152,15 +173,18 @@ Future<void> main() async {
       final lock = File(p.join(work.path, 'pubspec.lock')).readAsStringSync();
       if (lock.contains('flutter')) return 'Flutter packages were resolved.';
       if (resolve == 'downgrade') {
-        final meta = RegExp(r'  meta:[\s\S]*?version: "([^"]+)"');
-        stdout.writeln('     lowest meta: ${meta.firstMatch(lock)?.group(1)}');
+        for (final name in ['meta', 'dio']) {
+          final version = RegExp('  $name:[\\s\\S]*?version: "([^"]+)"');
+          final found = version.firstMatch(lock)?.group(1);
+          stdout.writeln('     lowest $name: $found');
+        }
       }
 
       final result = await Process.run(dart, [
         'run',
         main.path,
       ], workingDirectory: work.path);
-      if ('${result.stdout}'.trim() != '[1, 1] 1') {
+      if ('${result.stdout}'.trim() != '[1, 1] 1 offline') {
         return 'Unexpected output after pub $resolve: '
             '${result.stdout}${result.stderr}';
       }

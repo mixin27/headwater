@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:headwater_core/headwater_core.dart';
 
-import 'query.dart';
-
+part 'batch.dart';
 part 'entry.dart';
+part 'execution.dart';
+part 'mutation.dart';
+part 'query.dart';
+part 'scheduler.dart';
+part 'session.dart';
 
 /// Settings for a [DataClient].
 final class ClientConfig {
@@ -14,6 +19,14 @@ final class ClientConfig {
     this.maxInactiveQueries = 256,
     this.clock,
     this.observers = const [],
+    this.maxConcurrentReads = 6,
+    this.maxReadsPerGroup = 4,
+    this.maxBackgroundReads = 2,
+    this.maxConcurrentMutations = 4,
+    this.maxWaiting = 256,
+    this.cancelGrace = const Duration(seconds: 2),
+    this.onUnauthenticated,
+    this.random,
   });
 
   /// The policy for queries that do not set one.
@@ -28,16 +41,73 @@ final class ClientConfig {
 
   /// Receive diagnostic events.
   final List<DataObserver> observers;
+
+  /// How many read requests run at once.
+  final int maxConcurrentReads;
+
+  /// How many read requests run at once for one [DataQuery.group].
+  final int maxReadsPerGroup;
+
+  /// How many of the running reads may be prefetches or background refreshes.
+  final int maxBackgroundReads;
+
+  /// How many writes are sent at once.
+  final int maxConcurrentMutations;
+
+  /// How many requests may wait for their turn, for reads and for writes. When
+  /// there are more, a waiting prefetch is dropped, or else the new request
+  /// fails with a [CapacityFailure].
+  final int maxWaiting;
+
+  /// How long a cancelled request keeps its place if it does not stop.
+  final Duration cancelGrace;
+
+  /// Called when the server says the user is not signed in.
+  ///
+  /// Sign in again, for example with a refresh token, and return whether it
+  /// worked. If so, the request is sent once more. Requests in this scope wait
+  /// meanwhile, so do not use the client in here. After a refusal it is not
+  /// called again until [DataClient.changeScope].
+  final Future<bool> Function(DataScope scope)? onUnauthenticated;
+
+  /// Spreads out retries. Replace it in tests.
+  final Random? random;
+
+  void _validate() {
+    defaultPolicy.validate();
+    if (defaultPolicy.mode == ReadMode.noStore) {
+      throw const ConfigurationFailure(
+        'noStore cannot be the default. Use it for single reads.',
+      );
+    }
+    if (maxInactiveQueries < 0 || maxWaiting < 0 || cancelGrace.isNegative) {
+      throw const ConfigurationFailure(
+        'maxInactiveQueries, maxWaiting and cancelGrace must not be negative.',
+      );
+    }
+    if (maxConcurrentReads < 1 ||
+        maxReadsPerGroup < 1 ||
+        maxBackgroundReads < 1 ||
+        maxConcurrentMutations < 1) {
+      throw const ConfigurationFailure('Request limits must be at least 1.');
+    }
+  }
 }
 
 /// What a client is holding right now.
 final class ClientStats {
-  const ClientStats._(this.queries, this.requests, this.watchers, this.reads);
+  const ClientStats._({
+    required this.queries,
+    required this.requests,
+    required this.watchers,
+    required this.reads,
+    required this.mutations,
+  });
 
   /// Queries in memory, for every scope.
   final int queries;
 
-  /// Requests that are running and still needed.
+  /// Read requests that are still needed, including waiting ones.
   final int requests;
 
   /// Active stream listeners.
@@ -46,10 +116,13 @@ final class ClientStats {
   /// One-shot reads waiting for a request.
   final int reads;
 
+  /// Writes that are not done.
+  final int mutations;
+
   @override
   String toString() =>
       'ClientStats(queries: $queries, requests: $requests, '
-      'watchers: $watchers, reads: $reads)';
+      'watchers: $watchers, reads: $reads, mutations: $mutations)';
 }
 
 /// A one-shot read that can be cancelled.
@@ -66,7 +139,38 @@ final class ReadHandle<T> {
   void cancel() => _cancel();
 }
 
-/// Loads, shares and caches data.
+/// How a prefetch ended.
+enum PrefetchOutcome {
+  /// The value was already fresh.
+  alreadyFresh,
+
+  /// The value was loaded.
+  loaded,
+
+  /// Loading failed.
+  failed,
+
+  /// There was too much other work.
+  dropped,
+
+  /// It was cancelled, or its scope or client went away.
+  cancelled,
+}
+
+/// Follows one prefetch.
+final class PrefetchHandle {
+  PrefetchHandle._(this.outcome, this._cancel);
+
+  /// How the prefetch ended. This future never fails.
+  final Future<PrefetchOutcome> outcome;
+
+  final void Function() _cancel;
+
+  /// Stops the prefetch, unless something else now needs its result.
+  void cancel() => _cancel();
+}
+
+/// Loads, shares and caches data, and sends writes.
 ///
 /// Create one client and keep it for the life of the app or command. Call
 /// [changeScope] when the user signs in or out, and [close] when done.
@@ -79,13 +183,9 @@ final class DataClient {
     this.config = const ClientConfig(),
   }) : _clock = config.clock ?? SystemClock(),
        _observers = [...config.observers],
+       _random = config.random ?? Random(),
        _session = _Session(scope) {
-    config.defaultPolicy.validate();
-    if (config.maxInactiveQueries < 0) {
-      throw const ConfigurationFailure(
-        'maxInactiveQueries must not be negative.',
-      );
-    }
+    config._validate();
   }
 
   /// The settings this client was created with.
@@ -93,7 +193,24 @@ final class DataClient {
 
   final Clock _clock;
   final List<DataObserver> _observers;
+  final Random _random;
+  final Random _idSource = _secureRandom();
   _Session _session;
+
+  late final _Pool _reads = _Pool(
+    _clock,
+    total: config.maxConcurrentReads,
+    perGroup: config.maxReadsPerGroup,
+    background: config.maxBackgroundReads,
+    maxWaiting: config.maxWaiting,
+  );
+  late final _Pool _writes = _Pool(
+    _clock,
+    total: config.maxConcurrentMutations,
+    perGroup: config.maxConcurrentMutations,
+    background: config.maxConcurrentMutations,
+    maxWaiting: config.maxWaiting,
+  );
 
   /// Scopes left with `purge: false`. Their entries expire like any other.
   final Map<DataScope, _Session> _parked = {};
@@ -111,7 +228,7 @@ final class DataClient {
 
   /// What the client is holding, for diagnostics and tests.
   ClientStats get stats {
-    var queries = 0, requests = 0, watchers = 0, reads = 0;
+    var queries = 0, requests = 0, watchers = 0, reads = 0, mutations = 0;
     for (final session in [_session, ..._parked.values]) {
       for (final entry in session.entries.values) {
         queries++;
@@ -119,24 +236,41 @@ final class DataClient {
         watchers += entry.watchers.length;
         reads += entry.waiters.length;
       }
+      for (final item in session.work) {
+        if (item is _PrivateRead) {
+          requests++;
+          reads++;
+        } else {
+          mutations++;
+        }
+      }
     }
-    return ClientStats._(queries, requests, watchers, reads);
+    return ClientStats._(
+      queries: queries,
+      requests: requests,
+      watchers: watchers,
+      reads: reads,
+      mutations: mutations,
+    );
   }
 
   /// Returns the value of [query].
   ///
-  /// - A fresh value is returned without a request.
-  /// - A stale value is returned at once and refreshed in the background. Use
-  ///   [refresh] when you need the current value.
-  /// - Otherwise this waits for a request, joining one that is running.
+  /// By default a fresh value is returned without a request, and a stale one is
+  /// returned at once and refreshed in the background. Use [refresh] when you
+  /// need the current value. A missing value is loaded, joining a request that
+  /// is already running.
+  ///
+  /// [mode] replaces the policy's mode for this read only.
   ///
   /// Fails with a [DataFailure].
-  Future<T> fetch<T>(DataQuery<T> query) {
+  Future<T> fetch<T>(
+    DataQuery<T> query, {
+    ReadMode? mode,
+    RequestPriority priority = RequestPriority.normal,
+  }) {
     try {
-      final entry = _open(query);
-      final cached = entry.readForFetch();
-      if (cached case Present(:final value)) return Future.value(value);
-      return entry.addWaiter().future;
+      return _read(query, mode, priority).$1;
     } on DataFailure catch (failure, stack) {
       return Future.error(failure, stack);
     }
@@ -146,28 +280,68 @@ final class DataClient {
   Future<T> fetchOnce<T>({
     required QueryKey key,
     required Fetcher<T> fetcher,
+    ReadMode? mode,
     QueryPolicy? policy,
+    Set<String>? tags,
     String? label,
   }) => fetch(
-    DataQuery<T>(key: key, fetcher: fetcher, policy: policy, label: label),
+    DataQuery<T>(
+      key: key,
+      fetcher: fetcher,
+      policy: policy,
+      tags: tags,
+      label: label,
+    ),
+    mode: mode,
   );
 
   /// Like [fetch], but the read can be cancelled.
-  ReadHandle<T> start<T>(DataQuery<T> query) {
+  ReadHandle<T> start<T>(
+    DataQuery<T> query, {
+    ReadMode? mode,
+    RequestPriority priority = RequestPriority.normal,
+  }) {
     try {
-      final entry = _open(query);
-      final cached = entry.readForFetch();
-      if (cached case Present(:final value)) {
-        return ReadHandle._(Future.value(value), () {});
-      }
-      final waiter = entry.addWaiter();
+      final (result, cancel) = _read(query, mode, priority);
       // A caller that cancels often stops listening to the result.
-      waiter.future.ignore();
-      return ReadHandle._(waiter.future, () => entry.cancelWaiter(waiter));
+      result.ignore();
+      return ReadHandle._(result, cancel);
     } on DataFailure catch (failure, stack) {
       final result = Future<T>.error(failure, stack)..ignore();
       return ReadHandle._(result, () {});
     }
+  }
+
+  /// Loads [query] ahead of time if it is not fresh.
+  ///
+  /// It runs after other reads. A read that needs the same value joins it and
+  /// raises its priority.
+  PrefetchHandle prefetch<T>(DataQuery<T> query) {
+    if (_modeOf(query, null) == ReadMode.noStore) {
+      throw const ConfigurationFailure('A noStore query cannot be prefetched.');
+    }
+    final entry = _open(query);
+    if (entry.isFresh) {
+      entry._settle();
+      return PrefetchHandle._(
+        Future.value(PrefetchOutcome.alreadyFresh),
+        () {},
+      );
+    }
+    final waiter = entry.addWaiter(RequestPriority.prefetch);
+    return PrefetchHandle._(
+      waiter.completer.future.then(
+        (_) => PrefetchOutcome.loaded,
+        onError: (Object failure) => switch (failure) {
+          CapacityFailure() => PrefetchOutcome.dropped,
+          CancelledFailure() ||
+          ScopeChangedFailure() ||
+          ClosedFailure() => PrefetchOutcome.cancelled,
+          _ => PrefetchOutcome.failed,
+        },
+      ),
+      () => entry.cancelWaiter(waiter),
+    );
   }
 
   /// Requests the current value of [query] and waits for it, even if a cached
@@ -176,9 +350,19 @@ final class DataClient {
   /// Joins a request that is already running. Set [supersede] to replace that
   /// request instead: its other callers then receive the new result too. A
   /// failed refresh keeps the cached value.
-  Future<T> refresh<T>(DataQuery<T> query, {bool supersede = false}) {
+  Future<T> refresh<T>(
+    DataQuery<T> query, {
+    bool supersede = false,
+    RequestPriority priority = RequestPriority.critical,
+  }) {
     try {
-      return _open(query).addWaiter(supersede: supersede).future;
+      if (_modeOf(query, null) == ReadMode.noStore) {
+        throw const ConfigurationFailure(
+          'A noStore query cannot be refreshed. Use fetch.',
+        );
+      }
+      final entry = _open(query);
+      return _wait(entry, priority, supersede: supersede).$1;
     } on DataFailure catch (failure, stack) {
       return Future.error(failure, stack);
     }
@@ -194,16 +378,135 @@ final class DataClient {
   /// [changeScope] listeners receive an empty snapshot with a
   /// [ScopeChangedFailure], and the stream ends. Listen again to load data for
   /// the new scope.
-  Stream<DataSnapshot<T>> watch<T>(DataQuery<T> query) {
+  ///
+  /// [mode] replaces the policy's mode for these listeners. Set [pollInterval],
+  /// of at least a second, to reload that long after each request ends. Polling
+  /// stops while the listener is paused and after an [AccessFailure].
+  Stream<DataSnapshot<T>> watch<T>(
+    DataQuery<T> query, {
+    ReadMode? mode,
+    Duration? pollInterval,
+  }) {
     _checkOpen();
+    if (pollInterval != null && pollInterval < const Duration(seconds: 1)) {
+      throw const ConfigurationFailure(
+        'pollInterval must be at least a second.',
+      );
+    }
     return Stream<DataSnapshot<T>>.multi((controller) {
       try {
-        _open(query).addWatcher(controller);
+        _checkOpen();
+        final chosen = _modeOf(query, mode);
+        if (chosen == ReadMode.noStore) {
+          throw const ConfigurationFailure(
+            'A noStore query cannot be watched.',
+          );
+        }
+        if (chosen == ReadMode.cacheOnly && pollInterval != null) {
+          throw const ConfigurationFailure('A cacheOnly query cannot poll.');
+        }
+        _open(query).addWatcher(controller, chosen, pollInterval);
       } on DataFailure catch (failure, stack) {
         controller
           ..addError(failure, stack)
           ..close();
       }
+    });
+  }
+
+  /// Watches a query that needs the value of another one.
+  ///
+  /// [child] builds the second query from the parent's value. Put the values it
+  /// uses in the child's key. When they change, the old child is no longer
+  /// watched and the new one is. Return `null` if there is nothing to load.
+  ///
+  /// Until the parent has a value, snapshots are empty and carry the parent's
+  /// activity and failure.
+  Stream<DataSnapshot<C>> watchDependent<P, C>(
+    DataQuery<P> parent,
+    DataQuery<C>? Function(P value) child,
+  ) {
+    _checkOpen();
+    return Stream<DataSnapshot<C>>.multi((controller) {
+      StreamSubscription<DataSnapshot<C>>? childSubscription;
+      QueryKey? childKey;
+      DataSnapshot<C>? last;
+      var parentDone = false;
+
+      void send(DataSnapshot<C> snapshot) {
+        if (snapshot == last) return;
+        last = snapshot;
+        controller.add(snapshot);
+      }
+
+      void stopChild() {
+        unawaited(childSubscription?.cancel());
+        childSubscription = null;
+        childKey = null;
+      }
+
+      void onParent(DataSnapshot<P> snapshot) {
+        final value = snapshot.value;
+        if (value is! Present<P>) {
+          stopChild();
+          send(
+            DataSnapshot(
+              value: Absent<C>(),
+              freshness: Freshness.none,
+              activity: snapshot.activity,
+              failure: snapshot.failure,
+            ),
+          );
+          return;
+        }
+        final DataQuery<C>? next;
+        try {
+          next = child(value.value);
+        } on Object catch (error, stack) {
+          stopChild();
+          controller.addError(error, stack);
+          return;
+        }
+        if (next == null) {
+          stopChild();
+          send(DataSnapshot<C>.empty());
+          return;
+        }
+        if (next.key == childKey) return;
+        stopChild();
+        childKey = next.key;
+        if (isClosed) return;
+        childSubscription = watch(next).listen(
+          send,
+          onError: controller.addError,
+          onDone: () {
+            childSubscription = null;
+            if (parentDone) controller.close();
+          },
+        );
+      }
+
+      final parentSubscription = watch(parent).listen(
+        onParent,
+        onError: controller.addError,
+        onDone: () {
+          parentDone = true;
+          if (childSubscription == null) controller.close();
+        },
+      );
+      controller
+        ..onPause = () {
+          parentSubscription.pause();
+          childSubscription?.pause();
+        }
+        ..onResume = () {
+          parentSubscription.resume();
+          childSubscription?.resume();
+        }
+        ..onCancel = () {
+          stopChild();
+          return parentSubscription.cancel();
+        };
     });
   }
 
@@ -240,11 +543,84 @@ final class DataClient {
     }
   }
 
+  /// Works like [invalidate] for every query that has any of [tags].
+  void invalidateTags(Set<String> tags) {
+    _checkOpen();
+    _invalidateWhere(_session, (entry) => entry.tags.any(tags.contains));
+  }
+
+  /// Reloads watched data that is out of date or failed to load.
+  ///
+  /// Call this when the app returns to the foreground or the connection comes
+  /// back. Requests are spread over [spread], waiting retries go out now, and
+  /// calling it several times in a row has no extra effect.
+  void revalidate({Duration spread = const Duration(seconds: 1)}) {
+    _checkOpen();
+    for (final entry in _session.entries.values.toList()) {
+      entry.reloadAfter(spread * _random.nextDouble());
+    }
+  }
+
+  /// Sends a write.
+  ///
+  /// The returned handle reports how it ends. Nothing is thrown for a failed
+  /// write, so check [MutationHandle.outcome]. Queries that [mutation]
+  /// invalidates are out of date before the outcome is reported.
+  ///
+  /// Pass an [operationId] to use your own ID, such as the ID of a sale. It must
+  /// be unique among the writes in progress.
+  ///
+  /// Writes are not saved to disk. If the app stops, unsent ones are lost.
+  MutationHandle<R> mutate<I, R>(
+    DataMutation<I, R> mutation,
+    I input, {
+    String? operationId,
+  }) {
+    _checkOpen();
+    mutation.retry._validate();
+    if (mutation.timeout <= Duration.zero) {
+      throw const ConfigurationFailure('timeout must be longer than zero.');
+    }
+    final session = _session;
+    final id = operationId ?? _newId();
+    final active = session.work.whereType<_MutationRun<Object?, Object?>>();
+    if (active.any((other) => other.id == id)) {
+      throw const ConfigurationFailure(
+        'A write with this operationId is already in progress.',
+      );
+    }
+    // Call these now, so an error reaches the caller before anything is sent.
+    final lane = mutation.lane?.call(input);
+    final keys = mutation.invalidatesKeys?.call(input) ?? const <QueryKey>[];
+    final run = _MutationRun<I, R>(
+      this,
+      session,
+      mutation,
+      input,
+      id,
+      lane,
+      keys,
+    );
+    if (active.length >= config.maxConcurrentMutations + config.maxWaiting) {
+      run.outcome.complete(MutationRejected._(const CapacityFailure()));
+      return MutationHandle._(run);
+    }
+    session.work.add(run);
+    if (lane == null) {
+      run.start();
+    } else {
+      final queue = session.lanes.putIfAbsent(lane, () => [])..add(run);
+      if (queue.length == 1) run.start();
+    }
+    return MutationHandle._(run);
+  }
+
   /// Switches to another user, tenant or access level.
   ///
   /// The switch takes effect before this method returns. Reads that are still
   /// waiting fail with a [ScopeChangedFailure], streams end, and results still
-  /// on their way are ignored.
+  /// on their way are ignored. Writes that were not sent are rejected, and
+  /// those being sent are reported as uncertain.
   ///
   /// With [purge], the old scope's values are removed from memory. Without it
   /// they stay for their retention time, so switching back is quick. They are
@@ -262,6 +638,9 @@ final class DataClient {
     for (final entry in old.entries.values.toList()) {
       entry.detach(const ScopeChangedFailure(), keepValue: !purge);
     }
+    old
+      ..detachWork(const ScopeChangedFailure())
+      .._signInFailed = false;
     if (old.entries.isEmpty && identical(_parked[old.scope], old)) {
       _parked.remove(old.scope);
     }
@@ -277,7 +656,8 @@ final class DataClient {
   /// Stops all work and removes all values. Repeated calls do nothing.
   ///
   /// Waiting reads fail with a [ClosedFailure] and streams end. Requests are
-  /// told to cancel, and results that still arrive are ignored.
+  /// told to cancel, and results that still arrive are ignored. Writes end as
+  /// they do on [changeScope].
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() {
@@ -285,14 +665,125 @@ final class DataClient {
       for (final entry in session.entries.values.toList()) {
         entry.detach(const ClosedFailure(), keepValue: false);
       }
+      session.detachWork(const ClosedFailure());
     }
     _parked.clear();
+    _reads.clear();
+    _writes.clear();
     return Future.value();
   }
 
   void _checkOpen() {
     if (isClosed) throw const ClosedFailure();
   }
+
+  /// The mode for one read. An explicit choice comes first.
+  ReadMode _modeOf(DataQuery<Object?> query, ReadMode? mode) =>
+      mode ??
+      (query.policy ??
+              _session.entries[query.key]?.policy ??
+              config.defaultPolicy)
+          .mode;
+
+  /// Starts a read. Returns its result and a way to cancel it.
+  (Future<T>, void Function()) _read<T>(
+    DataQuery<T> query,
+    ReadMode? requestedMode,
+    RequestPriority priority,
+  ) {
+    _checkOpen();
+    query.policy?.validate();
+    final mode = _modeOf(query, requestedMode);
+    if (mode == ReadMode.noStore) {
+      if (query._batch != null) {
+        throw const ConfigurationFailure('A batched query cannot be noStore.');
+      }
+      final read = _PrivateRead<T>(this, _session, query, priority);
+      return (read.completer.future, read.cancel);
+    }
+    final entry = _open(query);
+    final cached = entry.readCached(mode);
+    if (cached is Present<T>) return (Future.value(cached.value), () {});
+    return _wait(
+      entry,
+      priority,
+      allowsFallback:
+          mode == ReadMode.networkFirst ||
+          mode == ReadMode.cacheFirst && entry.policy.staleIfError,
+    );
+  }
+
+  /// Waits for [entry]'s request, starting it if needed.
+  (Future<T>, void Function()) _wait<T>(
+    _Entry<T> entry,
+    RequestPriority priority, {
+    bool allowsFallback = false,
+    bool supersede = false,
+  }) {
+    final caller = Zone.current[_executionZoneKey];
+    final parent =
+        caller is _Execution<Object?> &&
+            identical(caller.client, this) &&
+            caller.sending &&
+            !caller.settled
+        ? caller
+        : null;
+    final target = entry.job?.execution;
+    if (parent != null &&
+        target != null &&
+        (identical(target, parent) || target.waitsFor(parent))) {
+      throw const ConfigurationFailure(
+        'Queries wait for each other. A fetcher must not read its own query, '
+        'directly or through another one.',
+      );
+    }
+    final waiter = entry.addWaiter(
+      parent != null && parent.priority.index < priority.index
+          ? parent.priority
+          : priority,
+      allowsFallback: allowsFallback,
+      supersede: supersede,
+    );
+    final future = waiter.completer.future;
+    return (
+      parent == null ? future : parent.waitFor(entry, future),
+      () => entry.cancelWaiter(waiter),
+    );
+  }
+
+  void _invalidateWhere(
+    _Session session,
+    bool Function(_Entry<Object?> entry) test,
+  ) {
+    for (final entry in session.entries.values.where(test).toList()) {
+      entry.invalidate(dropValue: false);
+    }
+  }
+
+  void _pumpAll() {
+    _reads.pump();
+    _writes.pump();
+  }
+
+  /// Browsers run timers longer than about 24 days immediately, so long waits
+  /// are cut short. Callbacks must check whether their time has come.
+  Timer _schedule(Duration delay, void Function() callback) {
+    const longest = Duration(days: 20);
+    return _clock.schedule(delay > longest ? longest : delay, callback);
+  }
+
+  static Random _secureRandom() {
+    try {
+      return Random.secure();
+    } on UnsupportedError {
+      return Random();
+    }
+  }
+
+  String _newId() => [
+    for (var i = 0; i < 16; i++)
+      _idSource.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
 
   _Entry<T> _open<T>(DataQuery<T> query) {
     _checkOpen();

@@ -60,7 +60,7 @@ enum FetchActivity {
   /// Nothing is running.
   idle,
 
-  /// A request is running.
+  /// A request is running, waiting for its turn, or about to be retried.
   fetching,
 }
 

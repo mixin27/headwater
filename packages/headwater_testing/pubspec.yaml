@@ -1,0 +1,23 @@
+name: headwater_testing
+description: >-
+  Test helpers for headwater: data sources you finish by hand, a recording
+  observer, a fake clock and a shared test suite for HTTP adapters.
+version: 0.1.0-dev.1
+publish_to: none
+repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_testing
+issue_tracker: https://github.com/mixin27/headwater/issues
+topics:
+  - testing
+  - cache
+
+resolution: workspace
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  headwater_core: ^0.1.0-dev.1
+  test: ^1.25.6
+
+dev_dependencies:
+  lints: ^6.0.0

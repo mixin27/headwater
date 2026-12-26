@@ -8,10 +8,20 @@ import 'package:yaml/yaml.dart';
 const allowedDependencies = <String, Set<String>>{
   'headwater_core': {},
   'headwater': {'headwater_core'},
+  'headwater_dio': {'headwater_core'},
+  'headwater_testing': {'headwater_core'},
 };
 
 /// Packages that may use Flutter.
 const flutterPackages = <String>{};
+
+/// Files that may import `dart:io`, and why.
+const _allowedPlatformFiles = {
+  // Chosen by a conditional import, so it is never compiled for the web.
+  'packages/headwater_dio/lib/src/unsent_io.dart',
+  // A real local server for adapter tests, which run on the VM.
+  'packages/headwater_testing/lib/http_contract.dart',
+};
 
 /// SDK libraries that do not exist on every platform.
 const _platformLibraries = {
@@ -63,7 +73,8 @@ List<String> checkBoundaries(Directory root) {
       final where = p.relative(file.path, from: root.path);
       for (final match in _directive.allMatches(file.readAsStringSync())) {
         final uri = match.group(1)!;
-        if (_platformLibraries.contains(uri)) {
+        if (_platformLibraries.contains(uri) &&
+            !_allowedPlatformFiles.contains(p.posix.joinAll(p.split(where)))) {
           problems.add('$where imports $uri');
         }
         if (!uri.startsWith('package:')) continue;

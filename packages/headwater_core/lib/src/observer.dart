@@ -5,8 +5,11 @@ enum DataEventKind {
   /// A read was answered from memory.
   cacheHit,
 
-  /// A request started.
+  /// A request was needed. It may still wait for its turn.
   fetchStarted,
+
+  /// A request failed and will be tried again.
+  fetchRetryScheduled,
 
   /// A read joined a request that was already running.
   fetchJoined,
@@ -28,6 +31,24 @@ enum DataEventKind {
 
   /// An unused cached value was removed.
   evicted,
+
+  /// A write was accepted for sending.
+  mutationStarted,
+
+  /// A write failed and will be sent again.
+  mutationRetryScheduled,
+
+  /// The server confirmed a write.
+  mutationConfirmed,
+
+  /// A write had no effect.
+  mutationRejected,
+
+  /// It is not known whether a write had an effect.
+  mutationUncertain,
+
+  /// A write was cancelled before it was sent.
+  mutationCancelled,
 }
 
 /// A diagnostic event. It never holds keys, scopes, values or error text.

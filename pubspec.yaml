@@ -8,6 +8,8 @@ environment:
 workspace:
   - packages/headwater_core
   - packages/headwater
+  - packages/headwater_dio
+  - packages/headwater_testing
   - examples/cli_quickstart
 
 dev_dependencies:
