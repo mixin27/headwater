@@ -1,0 +1,50 @@
+# Contributing to headwater
+
+Bug reports from real apps, design discussion and code are all welcome. For a
+larger change, open an issue first.
+
+## Set up
+
+This is a [Dart pub workspace](https://dart.dev/tools/pub/workspaces).
+
+```bash
+git clone https://github.com/mixin27/headwater.git
+cd headwater
+dart pub get
+```
+
+## Before you open a pull request
+
+```bash
+dart run tool/check.dart
+```
+
+This runs every check CI runs on the current SDK. Use `--suite <name>` for one
+of them, and `--help` for the list. The `web` suite needs Node.js.
+
+- Add tests for the behavior you change. Use `FakeClock` and futures the test
+  controls. Do not wait for real time.
+- Fix a race by first writing a test that fails because of it.
+- Document public API, including how it fails.
+- Use [Conventional Commits](https://www.conventionalcommits.org/) for titles,
+  such as `fix(headwater): keep waiting reads after invalidate`.
+
+## Ground rules
+
+1. **Data safety first.** Late results must never replace newer data, and one
+   scope must never see another's.
+2. **Diagnostics stay private.** Never put keys, scopes, values or error text in
+   an event or a `toString`.
+3. **Packages stay independent.** Pure Dart packages must not import Flutter or
+   `dart:io`. Do not import another package's `src/` files.
+4. **Public text describes the present.** READMEs, changelogs, pubspec
+   descriptions, API docs and examples say what the package does now. Plans
+   belong in `docs/`.
+5. **Scaffold with the official tools:** `dart create` for pure Dart,
+   `flutter create` for Flutter.
+
+Significant decisions are recorded in [docs/adr](docs/adr).
+
+## Code of conduct
+
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).

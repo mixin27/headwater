@@ -1,0 +1,17 @@
+name: headwater_workspace
+description: Workspace root for the headwater packages. Not published.
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+workspace:
+  - packages/headwater_core
+  - packages/headwater
+  - examples/cli_quickstart
+
+dev_dependencies:
+  lints: ^6.0.0
+  path: ^1.9.0
+  test: ^1.25.6
+  yaml: ^3.1.2

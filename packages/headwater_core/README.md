@@ -1,0 +1,32 @@
+# headwater_core
+
+The shared types behind [headwater](https://pub.dev/packages/headwater). Most
+apps should use `headwater`, which includes everything here.
+
+Depend on this package directly to write an adapter, or to use its test clock.
+
+| Type | Purpose |
+|---|---|
+| `DataScope` | Whose data is being read |
+| `QueryKey` | A key compared by content, stable on every platform |
+| `DataSnapshot` | A value with its age, activity and last failure |
+| `DataFailure` | Typed failures that are safe to log |
+| `CancelSignal` | Tells work that its result is no longer needed |
+| `Clock` | A replaceable source of time |
+| `DataObserver` | Receives diagnostic events without private data |
+
+```dart
+final a = QueryKey(['products', {'category': 'drinks', 'page': 2}]);
+final b = QueryKey(['products', {'page': 2, 'category': 'drinks'}]);
+print(a == b); // true
+```
+
+## Testing with a fake clock
+
+```dart
+import 'package:headwater_core/testing.dart';
+
+final clock = FakeClock();
+clock.schedule(const Duration(minutes: 1), refresh);
+clock.advance(const Duration(minutes: 1)); // runs refresh now
+```

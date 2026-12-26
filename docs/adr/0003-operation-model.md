@@ -1,0 +1,23 @@
+# ADR 3: Commands and atomic groups
+
+Status: accepted for design, 2026-12-26. To be built in M6 and M8.
+
+The spec offers only create, patch and delete, with a separate result for each
+operation. That is unsafe for a point of sale:
+
+- Two tills that each patch stock from 10 to 9 lose a sale. A sale is a change
+  of -1, not a new total.
+- A sale, its lines and its payment could be accepted separately, leaving a sale
+  without a payment.
+
+Decision:
+
+1. Add a `command` operation: a named action with arguments, such as "sell 2 of
+   item X". The server applies it to current data. The client supplies a local
+   preview, recomputed whenever the base changes.
+2. Add operation groups. The server accepts or rejects a whole group in one
+   transaction. An adapter whose backend cannot do this must say so, and the
+   client then refuses groups instead of splitting them.
+
+Replay rules do not change: one stable ID per operation, and a server receipt.
+`examples/pos_register` will exercise both with two tills and a forced crash.

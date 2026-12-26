@@ -1,0 +1,14 @@
+/// Shared building blocks for the headwater packages.
+///
+/// Apps normally import `package:headwater/headwater.dart`, which re-exports
+/// this library. Depend on this package directly to write an adapter.
+library;
+
+export 'src/cancellation.dart' show CancelController, CancelSignal;
+export 'src/clock.dart' show Clock, SystemClock;
+export 'src/failure.dart';
+export 'src/observer.dart' show DataEvent, DataEventKind, DataObserver;
+export 'src/query_key.dart' show QueryKey;
+export 'src/scope.dart' show DataScope;
+export 'src/snapshot.dart'
+    show Absent, DataSnapshot, DataValue, FetchActivity, Freshness, Present;
