@@ -10,8 +10,10 @@ workspace:
   - packages/headwater
   - packages/headwater_dio
   - packages/headwater_drift
+  - packages/headwater_entities
   - packages/headwater_flutter
   - packages/headwater_testing
+  - benchmarks
   - examples/cli_quickstart
 
 dev_dependencies:

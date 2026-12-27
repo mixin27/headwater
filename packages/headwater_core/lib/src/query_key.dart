@@ -42,6 +42,11 @@ final class QueryKey {
   /// It contains the key's values, so do not log it.
   final String canonical;
 
+  /// Returns a longer key that starts with this one.
+  QueryKey append(List<Object?> parts) => QueryKey._(
+    List.unmodifiable([..._parts, ...parts.map((p) => _encode(p, 0))]),
+  );
+
   /// Whether this key begins with all the parts of [prefix].
   bool startsWith(QueryKey prefix) {
     if (prefix._parts.length > _parts.length) return false;

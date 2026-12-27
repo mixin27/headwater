@@ -160,7 +160,7 @@ final class QueryPolicy {
 /// Queries are cheap to create. Two queries with equal keys share one cached
 /// value and one request, so they must have the same type `T`. When they
 /// differ in how they load, or in [policy], [tags] or [codec], the one used
-/// last applies. They must all have an [owner], or none of them.
+/// last applies. They must all have an [owner] or [entities], or none of them.
 final class DataQuery<T> {
   /// Creates a query from a function that returns the value.
   const DataQuery({
@@ -170,6 +170,7 @@ final class DataQuery<T> {
     this.tags,
     this.codec,
     this.owner,
+    this.entities,
     this.group,
     this.label,
   }) : _fetcher = fetcher,
@@ -186,6 +187,7 @@ final class DataQuery<T> {
     this.tags,
     this.codec,
     this.owner,
+    this.entities,
     this.group,
     this.label,
   }) : _fetcher = null,
@@ -200,6 +202,7 @@ final class DataQuery<T> {
     this.policy,
     this.tags,
     this.codec,
+    this.entities,
     this.label,
   }) : _fetcher = null,
        _resultFetcher = null,
@@ -232,6 +235,10 @@ final class DataQuery<T> {
   /// count as stale.
   final RecordOwner<T>? owner;
 
+  /// Shares the records in the value with other queries, so that all of them
+  /// show the same version. Needs [ClientConfig.entities].
+  final EntityShape<T>? entities;
+
   /// Queries in the same group share a request limit. Use the host name if your
   /// app talks to several servers. `null` applies only the overall limit.
   final String? group;
@@ -243,6 +250,11 @@ final class DataQuery<T> {
   final ResultFetcher<T>? _resultFetcher;
   final QueryBatch<Object?, T>? _batch;
   final Object? _item;
+
+  /// Calls [action] with the type this query was created with.
+  ///
+  /// Dart infers a wider one in places like `print(await client.fetch(query))`.
+  R _withType<R>(R Function<X>(DataQuery<X> query) action) => action<T>(this);
 
   FutureOr<FetchResult<T>> _load(QueryContext context) {
     final withInfo = _resultFetcher;

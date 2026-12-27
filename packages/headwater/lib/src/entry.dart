@@ -7,6 +7,9 @@ typedef _OwnerRead<T> = (DataValue<T>? value, Object? error);
 final class _Job<T> {
   late final _Execution<FetchResult<T>> execution;
 
+  /// When the fetcher was last called.
+  int calledAt = 0;
+
   /// Keeps running without listeners, for a refresh behind a stale value.
   bool background = false;
 }
@@ -98,7 +101,12 @@ final class _Entry<T> {
     : policy = query.policy ?? client.config.defaultPolicy,
       tags = query.tags ?? const {},
       codec = query.codec,
-      owner = query.owner;
+      owner = query.owner {
+    final shape = query.entities;
+    if (shape != null) {
+      shared = client._entities.bind(session.scope, shape, _onShared);
+    }
+  }
 
   final DataClient client;
   final _Session session;
@@ -108,6 +116,19 @@ final class _Entry<T> {
   ValueCodec<T>? codec;
   final RecordOwner<T>? owner;
 
+  /// Holds the records of [value], if they are shared with other queries.
+  EntityBinding<T>? shared;
+
+  /// How long changes are collected before they are saved.
+  static const _saveDelay = Duration(seconds: 1);
+
+  /// Saves the value again after records or edits changed it.
+  Timer? _saveTimer;
+
+  /// Whether the last request was sent to clear up the one before it.
+  bool _isReconciling = false;
+
+  /// The accepted value. See [shown].
   DataValue<T> value = Absent<T>();
   Duration _validatedElapsed = Duration.zero;
   DateTime _validatedWall = DateTime.utc(0);
@@ -158,10 +179,110 @@ final class _Entry<T> {
 
   bool get isRestoring => _restoring != null;
 
+  EditStack<T>? get _edits => session.edits[query.key] as EditStack<T>?;
+
+  /// The value with the changes of unanswered writes.
+  DataValue<T> get shown {
+    final edits = _edits;
+    return edits == null ? value : edits.apply(value);
+  }
+
+  /// Saves a value that changed without a load.
+  void _saveSoon() {
+    final disk = client._disk;
+    if (_saveTimer != null || disk == null) return;
+    if (codec == null || owner != null) return;
+    // Counts even if the app stops before the new value is saved.
+    disk.invalidate(session.scope, KeySelection(query.key));
+    _saveTimer = client._schedule(_saveDelay, _saveChanges);
+  }
+
+  void _saveChanges() {
+    if (_saveTimer == null) return;
+    _store();
+    // Other copies on disk can hold older versions of the same records. So the
+    // value is loaded again after a restart instead of trusting its age.
+    client._disk?.invalidate(session.scope, KeySelection(query.key));
+  }
+
+  void _stopSaving() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+  }
+
+  void _drop() {
+    _stopSaving();
+    value = Absent<T>();
+    shared?.clear();
+  }
+
+  /// Called when another query or a write changed one of the shared records.
+  void _onShared({required bool reload}) {
+    if (_removed || isRestoring) return;
+    _saveSoon();
+    final next = shared!.value;
+    if (next != value) {
+      value = next;
+      revision = ++client._revision;
+    }
+    if (reload) return invalidate(dropValue: false);
+    _settle();
+    _publish();
+  }
+
+  /// Shows edits that were added, answered or taken back.
+  void editsChanged() {
+    final edits = _edits;
+    // A shared value is put together from its records, so changes to the whole
+    // stay on top until it is loaded again.
+    if (edits != null && shared == null) {
+      final folded = edits.fold(value);
+      if (folded != value) {
+        value = folded;
+        _saveSoon();
+      }
+    }
+    if (edits != null && edits.isEmpty) session.edits.remove(query.key);
+    if (!isRestoring) _publish();
+  }
+
+  /// Changes the accepted value to what the server answered to a write.
+  void commit(String operationId, T Function(T value) update) {
+    final current = value;
+    if (current is! Present<T>) return invalidate(dropValue: false);
+    if (shared == null) {
+      try {
+        value = Present(update(current.value));
+      } on Object {
+        return invalidate(dropValue: false);
+      }
+      revision = ++client._revision;
+      _store();
+    } else {
+      (session.edits[query.key] ??= EditStack<T>()) as EditStack<T>
+        ..add(operationId, QueryEdit._lift(update))
+        ..settle(operationId, confirmed: true, at: ++client._now);
+      _saveSoon();
+    }
+    // A request that is running may have read the value before the write.
+    final running = job;
+    if (running != null && running.execution.called) {
+      _abandonJob();
+      if (isNeeded) return _startJob(running.execution.priority);
+    }
+    _settle();
+    _publish();
+  }
+
   void use(DataQuery<T> latest) {
     if ((latest.owner == null) != (owner == null)) {
       throw const ConfigurationFailure(
         'Queries with the same key must all have an owner, or none of them.',
+      );
+    }
+    if ((latest.entities == null) != (shared == null)) {
+      throw const ConfigurationFailure(
+        'Queries with the same key must all have entities, or none of them.',
       );
     }
     query = latest;
@@ -198,7 +319,7 @@ final class _Entry<T> {
     final freshness = _freshness(readerPolicy ?? policy);
     final usable = freshness != Freshness.none;
     return DataSnapshot(
-      value: usable ? value : Absent<T>(),
+      value: usable ? shown : Absent<T>(),
       freshness: freshness,
       activity: job == null && !isRestoring
           ? FetchActivity.idle
@@ -206,6 +327,7 @@ final class _Entry<T> {
       failure: failure,
       validatedAt: usable && _confirmed ? _validatedWall : null,
       revision: usable ? revision : 0,
+      pendingWrites: {...?_edits?.pending, ...?shared?.pendingWrites}.length,
     );
   }
 
@@ -213,7 +335,7 @@ final class _Entry<T> {
   /// has to wait for a request.
   DataValue<T> readCached(ReadMode mode) {
     _dropExpired();
-    final current = value;
+    final current = shown;
     final freshness = _freshness(policy);
     final isFresh = freshness == Freshness.fresh;
     final isUsable = isFresh || freshness == Freshness.stale;
@@ -320,6 +442,16 @@ final class _Entry<T> {
         disk.remove(session.scope, KeySelection(query.key));
       }
       if (!identical(_restoring, token)) return;
+    }
+    if (stored != null && decoded is Present<T>) {
+      try {
+        invalidated |=
+            shared?.restore(decoded.value, stored.validatedAt) ?? false;
+        decoded = shared?.value ?? decoded;
+      } on Object {
+        decoded = Absent<T>();
+        disk.remove(session.scope, KeySelection(query.key));
+      }
     }
     _restoring = null;
     if (stored != null && decoded is Present<T>) {
@@ -465,9 +597,13 @@ final class _Entry<T> {
       timeout: policy.timeout,
       retry: policy.retry,
       usesSlot: batch == null,
-      call: (execution) => batch != null
-          ? _BatchRun.join(execution, batch, source._item)
-          : _loadAndSave(execution, source),
+      call: (execution) {
+        started.calledAt = ++client._now;
+        shared?.loadStarted();
+        return batch != null
+            ? _BatchRun.join(execution, batch, source._item)
+            : _loadAndSave(execution, source);
+      },
       onDone: (result) => _finish(started, () => _accept(started, result)),
       onFailed: (failure, stack) =>
           _finish(started, () => _reject(started, failure, stack)),
@@ -540,6 +676,7 @@ final class _Entry<T> {
     job = null;
     _lastFinished = client._clock.elapsed();
     apply();
+    shared?.loadEnded();
     _settle();
     _publish();
   }
@@ -550,11 +687,25 @@ final class _Entry<T> {
       const failure = DataFormatFailure(cause: 'The confirmed value expired');
       return _reject(finished, failure, StackTrace.current);
     }
+    var isUnsure = false;
+    final shared = this.shared;
+    if (shared != null) {
+      try {
+        isUnsure = shared.accept(switch (result) {
+          Fetched(:final value) => value,
+          NotModified() => (shared.accepted as Present<T>).value,
+        });
+      } on Object catch (error, stack) {
+        return _reject(finished, DataFormatFailure(cause: error), stack);
+      }
+      value = shared.value;
+      revision = ++client._revision;
+    }
     switch (result) {
       case Fetched(value: final loaded, info: final received):
         info = received;
         // With an owner, the records were read already and are the truth.
-        if (owner == null || value is! Present<T>) {
+        if (shared == null && (owner == null || value is! Present<T>)) {
           value = Present(loaded);
           revision = ++client._revision;
         }
@@ -563,19 +714,35 @@ final class _Entry<T> {
     }
     _validatedElapsed = client._clock.elapsed();
     _validatedWall = client._clock.nowUtc();
-    invalidated = false;
+    invalidated = isUnsure;
     _confirmed = true;
     failure = null;
     confirmations++;
+    _edits?.accept(finished.calledAt);
+    editsChanged();
     _store();
     client._emit(
       DataEventKind.fetchSucceeded,
       query.label,
       _duration(finished),
     );
-    final accepted = (value as Present<T>).value;
+    final accepted = shown;
     for (final waiter in _takeWaiters()) {
-      waiter.completer.complete(accepted);
+      accepted is Present<T>
+          ? waiter.completer.complete(accepted.value)
+          // The record was removed while it was loading.
+          : waiter.completer.completeError(
+              const RejectedFailure(code: 'removed'),
+              StackTrace.current,
+            );
+    }
+    // Something changed the records meanwhile, so ask once more. If they keep
+    // changing, the value stays stale instead of loading again and again.
+    if (isUnsure && !_isReconciling && isNeeded) {
+      _isReconciling = true;
+      _startJob(RequestPriority.background);
+    } else {
+      _isReconciling = false;
     }
   }
 
@@ -585,8 +752,16 @@ final class _Entry<T> {
     final codec = this.codec;
     if (disk == null || codec == null || owner != null) return;
     final key = query.key;
-    if (!info.storable) return disk.remove(session.scope, KeySelection(key));
-    final accepted = (value as Present<T>).value;
+    _stopSaving();
+    var current = value;
+    if (shared case final shared?) {
+      current = shared.accepted;
+      current = _edits?.applyConfirmed(current) ?? current;
+    }
+    if (!info.storable || current is! Present<T>) {
+      return disk.remove(session.scope, KeySelection(key));
+    }
+    final accepted = current.value;
     final validatedAt = _validatedWall;
     final maxAge = policy.maxAge;
     final (info: savedInfo, tags: savedTags) = (info: info, tags: tags);
@@ -610,7 +785,7 @@ final class _Entry<T> {
     failure = reason;
     // A user who lost access must not keep seeing the data.
     if (reason is AccessFailure) {
-      value = Absent<T>();
+      _drop();
       if (owner == null) {
         client._disk?.remove(session.scope, KeySelection(query.key));
       } else {
@@ -624,7 +799,7 @@ final class _Entry<T> {
         _freshness(policy) != Freshness.none;
     for (final waiter in _takeWaiters()) {
       if (canFallBack && waiter.allowsFallback) {
-        waiter.completer.complete((value as Present<T>).value);
+        waiter.completer.complete((shown as Present<T>).value);
       } else {
         waiter.completer.completeError(reason, stack);
       }
@@ -636,7 +811,7 @@ final class _Entry<T> {
     invalidated = true;
     final drop = dropValue && owner == null;
     if (drop) {
-      value = Absent<T>();
+      _drop();
       failure = null;
     }
     if (isRestoring) {
@@ -663,6 +838,7 @@ final class _Entry<T> {
 
   /// Ends every use of this entry because its scope or client is going away.
   void detach(DataFailure reason, {required bool keepValue}) {
+    if (keepValue || reason is ClosedFailure) _saveChanges();
     _restoring = null;
     if (job != null) _abandonJob();
     _reconnectTimer?.cancel();
@@ -682,7 +858,7 @@ final class _Entry<T> {
     }
     failure = null;
     // Records can change while nobody listens, so they are read again later.
-    if (!keepValue || owner != null) value = Absent<T>();
+    if (!keepValue || owner != null) _drop();
     _settle();
   }
 
@@ -696,6 +872,7 @@ final class _Entry<T> {
     final abandoned = job!;
     job = null;
     abandoned.execution.cancel();
+    shared?.loadEnded();
     client._emit(
       DataEventKind.fetchCancelled,
       query.label,
@@ -723,7 +900,7 @@ final class _Entry<T> {
 
   void _dropExpired() {
     if (value is Present<T> && _freshness(policy) == Freshness.none) {
-      value = Absent<T>();
+      _drop();
       client._emit(DataEventKind.expired, query.label);
     }
   }
@@ -845,6 +1022,7 @@ final class _Entry<T> {
   }
 
   void _remove() {
+    _saveChanges();
     for (final timer in [_timer, _pollTimer, _reconnectTimer]) {
       timer?.cancel();
     }
@@ -853,6 +1031,9 @@ final class _Entry<T> {
     _ownerChanges = null;
     client._inactive.remove(this);
     session.entries.remove(query.key);
+    shared?.close();
+    final edits = _edits?..removeSettled();
+    if (edits != null && edits.isEmpty) session.edits.remove(query.key);
     if (session.entries.isEmpty &&
         identical(client._parked[session.scope], session)) {
       client._parked.remove(session.scope);

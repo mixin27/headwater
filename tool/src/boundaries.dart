@@ -10,6 +10,7 @@ const allowedDependencies = <String, Set<String>>{
   'headwater': {'headwater_core'},
   'headwater_dio': {'headwater_core'},
   'headwater_drift': {'headwater_core'},
+  'headwater_entities': {'headwater_core'},
   'headwater_flutter': {'headwater'},
   'headwater_testing': {'headwater_core'},
 };

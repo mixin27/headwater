@@ -21,7 +21,7 @@ final flutter = () {
 }();
 
 /// Apps with their own dependencies, outside the workspace.
-const apps = ['examples/offline_catalog'];
+const apps = ['examples/feed', 'examples/offline_catalog'];
 
 final suites = <String, Map<String, Step>>{
   'format': {
@@ -34,6 +34,7 @@ final suites = <String, Map<String, Step>>{
       '--fatal-infos',
       'packages',
       'tool',
+      'benchmarks',
       'examples/cli_quickstart',
     ]),
   },
@@ -119,8 +120,9 @@ Future<String?> checkApp(String app) async {
 bool usesFlutter(String directory) =>
     flutterPackages.contains(p.basename(directory));
 
-/// Packages and examples in the workspace that have tests.
+/// Directories in the workspace that have tests.
 List<String> testDirectories() => [
+  p.join(root.path, 'benchmarks'),
   for (final group in ['packages', 'examples'])
     for (final dir
         in Directory(p.join(root.path, group))
@@ -168,6 +170,7 @@ dependencies:
   headwater: ${package('headwater')}
   headwater_dio: ${package('headwater_dio')}
   headwater_drift: ${package('headwater_drift')}
+  headwater_entities: ${package('headwater_entities')}
 dependency_overrides:
   headwater_core: ${package('headwater_core')}
 ''');
@@ -178,8 +181,13 @@ import 'package:dio/dio.dart';
 import 'package:headwater/headwater.dart';
 import 'package:headwater_dio/headwater_dio.dart';
 import 'package:headwater_drift/headwater_drift.dart';
+import 'package:headwater_entities/headwater_entities.dart';
 
-void main() => print([DataClient(), Dio().fetchQuery<int>, DriftCacheStore.new]);
+void main() => print([
+  DataClient(config: ClientConfig(entities: EntityStore())),
+  Dio().fetchQuery<int>,
+  DriftCacheStore.new,
+]);
 ''');
     final main = File(p.join(work.path, 'bin', 'main.dart'))
       ..writeAsStringSync('''

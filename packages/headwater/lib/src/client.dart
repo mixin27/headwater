@@ -5,9 +5,11 @@ import 'package:headwater_core/headwater_core.dart';
 
 part 'batch.dart';
 part 'disk.dart';
+part 'edit.dart';
 part 'entry.dart';
 part 'execution.dart';
 part 'mutation.dart';
+part 'pages.dart';
 part 'query.dart';
 part 'scheduler.dart';
 part 'session.dart';
@@ -29,6 +31,7 @@ final class ClientConfig {
     this.onUnauthenticated,
     this.store,
     this.storeTimeout = const Duration(seconds: 2),
+    this.entities,
     this.random,
   });
 
@@ -80,6 +83,11 @@ final class ClientConfig {
 
   /// How long a read waits for the disk before it uses the network instead.
   final Duration storeTimeout;
+
+  /// Keeps the records that queries share, such as an `EntityStore` from the
+  /// `headwater_entities` package. Create one for each client. The client
+  /// closes it.
+  final EntityHost? entities;
 
   /// Spreads out retries. Replace it in tests.
   final Random? random;
@@ -202,6 +210,7 @@ final class DataClient {
        _random = config.random ?? Random(),
        _session = _Session(scope) {
     config._validate();
+    config.entities?.open(scope);
   }
 
   /// The settings this client was created with.
@@ -238,6 +247,9 @@ final class DataClient {
   /// Unused entries, least recently used first.
   final Set<_Entry<Object?>> _inactive = {};
   int _revision = 0;
+
+  /// Counts requests and answered writes, to tell which came first.
+  int _now = 0;
   Future<void>? _closing;
 
   /// The scope that reads currently use.
@@ -290,7 +302,8 @@ final class DataClient {
     RequestPriority priority = RequestPriority.normal,
   }) {
     try {
-      return _read(query, mode, priority).$1;
+      return query._withType(<X>(query) => _read(query, mode, priority).$1)
+          as Future<T>;
     } on DataFailure catch (failure, stack) {
       return Future.error(failure, stack);
     }
@@ -322,7 +335,15 @@ final class DataClient {
     DataQuery<T> query, {
     ReadMode? mode,
     RequestPriority priority = RequestPriority.normal,
-  }) {
+  }) =>
+      query._withType(<X>(query) => _start(query, mode, priority))
+          as ReadHandle<T>;
+
+  ReadHandle<T> _start<T>(
+    DataQuery<T> query,
+    ReadMode? mode,
+    RequestPriority priority,
+  ) {
     try {
       final (result, cancel) = _read(query, mode, priority);
       // A caller that cancels often stops listening to the result.
@@ -338,7 +359,10 @@ final class DataClient {
   ///
   /// It runs after other reads. A read that needs the same value joins it and
   /// raises its priority.
-  PrefetchHandle prefetch<T>(DataQuery<T> query) {
+  PrefetchHandle prefetch<T>(DataQuery<T> query) =>
+      query._withType(_startPrefetch);
+
+  PrefetchHandle _startPrefetch<T>(DataQuery<T> query) {
     if (_modeOf(query, null) == ReadMode.noStore) {
       throw const ConfigurationFailure('A noStore query cannot be prefetched.');
     }
@@ -388,8 +412,11 @@ final class DataClient {
           'A noStore query cannot be refreshed. Use fetch.',
         );
       }
-      final entry = _open(query);
-      return _wait(entry, priority, supersede: supersede).$1;
+      return query._withType(
+            <X>(query) =>
+                _wait(_open(query), priority, supersede: supersede).$1,
+          )
+          as Future<T>;
     } on DataFailure catch (failure, stack) {
       return Future.error(failure, stack);
     }
@@ -413,7 +440,15 @@ final class DataClient {
     DataQuery<T> query, {
     ReadMode? mode,
     Duration? pollInterval,
-  }) {
+  }) =>
+      query._withType(<X>(query) => _watch(query, mode, pollInterval))
+          as Stream<DataSnapshot<T>>;
+
+  Stream<DataSnapshot<T>> _watch<T>(
+    DataQuery<T> query,
+    ReadMode? mode,
+    Duration? pollInterval,
+  ) {
     _checkOpen();
     if (pollInterval != null && pollInterval < const Duration(seconds: 1)) {
       throw const ConfigurationFailure(
@@ -539,7 +574,10 @@ final class DataClient {
 
   /// Returns what is in memory for [query] without starting a request or
   /// reading from disk.
-  DataSnapshot<T> peek<T>(DataQuery<T> query) {
+  DataSnapshot<T> peek<T>(DataQuery<T> query) =>
+      query._withType(_peek) as DataSnapshot<T>;
+
+  DataSnapshot<T> _peek<T>(DataQuery<T> query) {
     _checkOpen();
     query.policy?.validate();
     final entry = _session.entries[query.key];
@@ -602,7 +640,8 @@ final class DataClient {
   /// Pass an [operationId] to use your own ID, such as the ID of a sale. It must
   /// be unique among the writes in progress.
   ///
-  /// Writes are not saved to disk, even with a [ClientConfig.store]. If the app stops, unsent ones are lost.
+  /// Writes are not saved to disk, even with a [ClientConfig.store]. If the app
+  /// stops, unsent ones are lost.
   MutationHandle<R> mutate<I, R>(
     DataMutation<I, R> mutation,
     I input, {
@@ -637,6 +676,7 @@ final class DataClient {
       run.outcome.complete(MutationRejected._(const CapacityFailure()));
       return MutationHandle._(run);
     }
+    run._beginEdits();
     session.work.add(run);
     if (lane == null) {
       run.start();
@@ -645,6 +685,18 @@ final class DataClient {
       if (queue.length == 1) run.start();
     }
     return MutationHandle._(run);
+  }
+
+  /// Opens a list that is loaded page by page.
+  ///
+  /// Loading starts with the first page, or with the one at [from]. Close the
+  /// pager when it is no longer shown.
+  Pager<T, C> openPages<T, C extends Object>(
+    InfiniteDataQuery<T, C> query, {
+    C? from,
+  }) {
+    _checkOpen();
+    return Pager._(this, query, from);
   }
 
   /// Switches to another user, tenant or access level.
@@ -681,6 +733,7 @@ final class DataClient {
     if (old.entries.isEmpty && identical(_parked[old.scope], old)) {
       _parked.remove(old.scope);
     }
+    config.entities?.changeScope(newScope, purge: purge);
     final saves = old.saves.values.toList();
     final clearing = purge ? _disk?.clear(old.scope) : null;
     if (saves.isEmpty) return clearing ?? Future.value();
@@ -719,6 +772,7 @@ final class DataClient {
       saves.addAll(session.saves.values);
     }
     _parked.clear();
+    config.entities?.close();
     _reads.clear();
     _writes.clear();
     return Future.wait([
@@ -849,6 +903,19 @@ final class DataClient {
     }
   }
 
+  EntityHost get _entities =>
+      config.entities ??
+      (throw const ConfigurationFailure(
+        'Shared records need a place. Set ClientConfig.entities to an '
+        'EntityStore.',
+      ));
+
+  /// Removes an unused value from memory. A copy on disk stays.
+  void _forget(QueryKey key) {
+    final entry = _session.entries[key];
+    if (entry != null && _inactive.contains(entry)) entry._evict();
+  }
+
   void _pumpAll() {
     _reads.pump();
     _writes.pump();
@@ -883,6 +950,12 @@ final class DataClient {
       throw const ConfigurationFailure(
         'A query has either a codec or an owner. Records of an owner are '
         'already saved.',
+      );
+    }
+    if (query.entities != null && query.owner != null) {
+      throw const ConfigurationFailure(
+        'A query has either entities or an owner, because only one of them can '
+        'hold the current value.',
       );
     }
     final existing = _session.entries[query.key];

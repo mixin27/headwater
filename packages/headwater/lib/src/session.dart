@@ -29,6 +29,9 @@ final class _Session {
   /// Keys the server denied. Their records are not shown until it allows them.
   final Set<QueryKey> denied = {};
 
+  /// Changes to single queries by writes. They can outlive their entry.
+  final Map<QueryKey, EditStack<Object?>> edits = {};
+
   /// How often the user was signed in again.
   int signIns = 0;
   Future<bool>? signingIn;

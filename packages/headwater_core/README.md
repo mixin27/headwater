@@ -16,6 +16,7 @@ Depend on this package directly to write an adapter.
 | `FetchResult`, `ResponseInfo` | A loaded or confirmed value, and how it may be cached |
 | `ValueCodec`, `CacheStore` | How values are saved on disk |
 | `RecordOwner` | Connects a query to an app's own records |
+| `EntityHost`, `LocalEdit`, `EditStack` | Shared records, and changes that can be taken back |
 | `Clock` | A replaceable source of time |
 | `DataObserver` | Receives diagnostic events without private data |
 

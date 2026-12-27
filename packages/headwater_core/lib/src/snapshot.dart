@@ -79,6 +79,7 @@ final class DataSnapshot<T> {
     this.failure,
     this.validatedAt,
     this.revision = 0,
+    this.pendingWrites = 0,
   });
 
   /// A snapshot with no value and nothing running.
@@ -87,7 +88,8 @@ final class DataSnapshot<T> {
       freshness = Freshness.none,
       activity = FetchActivity.idle,
       validatedAt = null,
-      revision = 0;
+      revision = 0,
+      pendingWrites = 0;
 
   /// The value, or [Absent].
   final DataValue<T> value;
@@ -107,6 +109,10 @@ final class DataSnapshot<T> {
 
   /// Increases each time a client accepts a new value.
   final int revision;
+
+  /// How many writes changed [value] here without an answer from the server
+  /// yet, or with an uncertain one.
+  final int pendingWrites;
 
   /// Whether there is a value, including a `null` one.
   bool get hasValue => value is Present<T>;
@@ -134,11 +140,19 @@ final class DataSnapshot<T> {
       other.activity == activity &&
       other.failure == failure &&
       other.validatedAt == validatedAt &&
-      other.revision == revision;
+      other.revision == revision &&
+      other.pendingWrites == pendingWrites;
 
   @override
-  int get hashCode =>
-      Object.hash(value, freshness, activity, failure, validatedAt, revision);
+  int get hashCode => Object.hash(
+    value,
+    freshness,
+    activity,
+    failure,
+    validatedAt,
+    revision,
+    pendingWrites,
+  );
 
   /// Leaves the value out, because it can be private.
   @override

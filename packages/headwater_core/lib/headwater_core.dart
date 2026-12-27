@@ -7,6 +7,7 @@ library;
 export 'src/cancellation.dart' show CancelController, CancelSignal;
 export 'src/clock.dart' show Clock, SystemClock;
 export 'src/codec.dart';
+export 'src/entities.dart';
 export 'src/failure.dart';
 export 'src/observer.dart' show DataEvent, DataEventKind, DataObserver;
 export 'src/query_key.dart' show QueryKey;

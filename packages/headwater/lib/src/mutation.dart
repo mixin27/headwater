@@ -12,6 +12,8 @@ final class DataMutation<I, R> {
     this.lane,
     this.invalidatesTags = const {},
     this.invalidatesKeys,
+    this.edits,
+    this.results,
     this.timeout = const Duration(seconds: 30),
     this.retry = const RetryPolicy(),
     this.label,
@@ -36,6 +38,21 @@ final class DataMutation<I, R> {
   /// Keys that are out of date after the write, with every key that starts with
   /// them.
   final List<QueryKey> Function(I input)? invalidatesKeys;
+
+  /// What to show before the server answers.
+  ///
+  /// The changes are taken back if the write has no effect, without disturbing
+  /// later ones. If it is confirmed they stay, and a [QueryEdit]'s query loads
+  /// again. If the outcome is uncertain they stay until a new load shows what
+  /// happened.
+  ///
+  /// Changes can run again on newer data, so set values instead of adding to
+  /// them. Use a [lane] for changes to the same item.
+  final List<LocalEdit> Function(I input)? edits;
+
+  /// Turns the server's answer into the accepted data. It replaces [edits] that
+  /// change the same query or record, which then does not have to load again.
+  final List<LocalEdit> Function(R result, I input)? results;
 
   /// The most time the write can take, including waiting for its turn and
   /// retries. Time spent behind others in its [lane] does not count.
@@ -137,6 +154,10 @@ final class _MutationRun<I, R> implements _ScopedWork {
   final List<QueryKey> keys;
   final Completer<MutationOutcome<R>> outcome = Completer();
   _Execution<R>? execution;
+  List<LocalEdit> _edits = const [];
+
+  /// Edited queries that have to load again.
+  List<QueryKey> _edited = const [];
 
   /// Whether an earlier try may have reached the server.
   bool _maybeApplied = false;
@@ -181,6 +202,63 @@ final class _MutationRun<I, R> implements _ScopedWork {
     )..start();
   }
 
+  /// Shows the changes of this write. Throws what they throw.
+  void _beginEdits() {
+    final edits = mutation.edits?.call(input) ?? const <LocalEdit>[];
+    final own = edits.whereType<QueryEdit<Object?>>().toList();
+    final shared = edits.where((edit) => edit is! QueryEdit).toList();
+    for (final edit in own) {
+      edit._check(client, session);
+    }
+    if (shared.isNotEmpty) client._entities.begin(session.scope, id, shared);
+    for (final edit in own) {
+      edit._begin(session, id);
+    }
+    _edits = edits;
+  }
+
+  /// Ends the changes of this write, and applies what the server accepted.
+  void _settleEdits(EditResult result, [List<LocalEdit> results = const []]) {
+    if (_edits.isEmpty && results.isEmpty) return;
+    final own = _edits.whereType<QueryEdit<Object?>>();
+    final accepted = results.whereType<QueryEdit<Object?>>().toList();
+    final replaced = {for (final edit in accepted) edit.query.key};
+    for (final edit in own) {
+      edit._settle(
+        client,
+        session,
+        id,
+        replaced.contains(edit.query.key) ? EditResult.rejected : result,
+      );
+    }
+    for (final edit in accepted) {
+      edit._commit(client, session, id);
+    }
+    _edited = result == EditResult.rejected
+        ? const []
+        : [
+            for (final edit in own)
+              if (!replaced.contains(edit.query.key)) edit.query.key,
+          ];
+    final shared = results.where((edit) => edit is! QueryEdit).toList();
+    if (shared.isEmpty && !_edits.any((edit) => edit is! QueryEdit)) return;
+    final host = client.config.entities;
+    try {
+      host?.settle(session.scope, id, result, shared);
+    } on Object {
+      // The write worked, so its edits hold even if its answer is unusable.
+      host?.settle(session.scope, id, result, const []);
+    }
+  }
+
+  List<LocalEdit> _readResults(R value) {
+    try {
+      return mutation.results?.call(value, input) ?? const [];
+    } on Object {
+      return const [];
+    }
+  }
+
   static bool _mayHaveBeenApplied(DataFailure failure) =>
       failure is! SourceFailure || failure.mayHaveBeenApplied;
 
@@ -207,6 +285,7 @@ final class _MutationRun<I, R> implements _ScopedWork {
     final uncertain = _maybeApplied || (execution?.sending ?? false);
     // Stopping a write halfway would not undo it, so let it finish.
     execution?.cancel(signalWork: false);
+    _settleEdits(uncertain ? EditResult.uncertain : EditResult.rejected);
     // Values that stay for a later visit may be out of date now.
     if (uncertain) _invalidateQueries();
     _end(
@@ -229,6 +308,14 @@ final class _MutationRun<I, R> implements _ScopedWork {
       started == null ? null : client._clock.elapsed() - started,
     );
     if (!detached) {
+      switch (result) {
+        case MutationConfirmed(:final value):
+          _settleEdits(EditResult.confirmed, _readResults(value));
+        case MutationUncertain():
+          _settleEdits(EditResult.uncertain);
+        case MutationRejected() || MutationCancelled():
+          _settleEdits(EditResult.rejected);
+      }
       // Before the caller hears about it, so its next read is not outdated.
       if (result is MutationConfirmed<R> || result is MutationUncertain<R>) {
         _invalidateQueries();
@@ -246,11 +333,16 @@ final class _MutationRun<I, R> implements _ScopedWork {
       for (final key in keys) {
         disk.invalidate(session.scope, KeySelection(key, exact: false));
       }
+      for (final key in _edited) {
+        disk.invalidate(session.scope, KeySelection(key));
+      }
     }
     client._invalidateWhere(
       session,
       (entry) =>
-          entry.tags.any(tags.contains) || keys.any(entry.query.key.startsWith),
+          entry.tags.any(tags.contains) ||
+          keys.any(entry.query.key.startsWith) ||
+          _edited.contains(entry.query.key),
     );
   }
 

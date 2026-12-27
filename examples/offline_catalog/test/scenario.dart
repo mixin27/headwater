@@ -56,6 +56,8 @@ Future<void> runScenario(
   expect(find.text('Coffee'), findsNothing, reason: 'shop 7 was removed');
 
   await tester.pumpWidget(const SizedBox());
+  // Let simulated requests end.
+  await tester.pump(const Duration(seconds: 1));
   await tester.runAsync(
     () => Future<void>.delayed(const Duration(milliseconds: 100)),
   );

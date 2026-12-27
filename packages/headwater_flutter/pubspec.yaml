@@ -25,5 +25,6 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  headwater_entities: ^0.1.0-dev.1
   headwater_testing: ^0.1.0-dev.1
   lints: ^6.0.0

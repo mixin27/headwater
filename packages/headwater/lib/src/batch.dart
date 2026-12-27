@@ -64,6 +64,7 @@ final class QueryBatch<I, T> {
     QueryPolicy? policy,
     Set<String>? tags,
     ValueCodec<T>? codec,
+    EntityShape<T>? entities,
   }) => DataQuery<T>._batched(
     key: key,
     batch: this,
@@ -71,6 +72,7 @@ final class QueryBatch<I, T> {
     policy: policy,
     tags: tags,
     codec: codec,
+    entities: entities,
     label: label,
   );
 

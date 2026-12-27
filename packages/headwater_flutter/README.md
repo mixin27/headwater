@@ -38,10 +38,41 @@ class ProductsView extends StatelessWidget {
 | `DataClientScope` | Provides a client. `DataClientScope.of(context)` returns it |
 | `QueryBuilder` | Builds from the snapshot of a query |
 | `QuerySelector` | Rebuilds only when a selected part of it changes |
+| `PagedBuilder` | Opens an `InfiniteDataQuery` and builds from what is loaded |
+| `PagedListView` | A list that loads more near its ends and keeps its place |
 
 `DataClientScope(create: ...)` closes the client for you. If the client has a
 store, use `DataClientScope.value` and close the client, then the database,
 yourself.
+
+## Long lists
+
+```dart
+PagedBuilder(
+  query: articles, // an InfiniteDataQuery
+  builder: (context, snapshot, pager) {
+    if (snapshot.isLoading) return const LoadingView();
+    if (!snapshot.hasValue) return RetryView(onRetry: pager.loadNext);
+    return PagedListView(
+      pager: pager,
+      snapshot: snapshot,
+      itemBuilder: _buildRow,
+      edgeBuilder: (context, edge, {required isStart}) =>
+          edge.status == PageEdgeStatus.failed
+          ? RetryView(onRetry: isStart ? pager.loadPrevious : pager.loadNext)
+          : const SizedBox(height: 48),
+    );
+  },
+);
+```
+
+- The query keeps up to `maxPages` pages in memory. Make sure that they fill at
+  least four screens.
+- Visible items do not move when pages before them are added or removed.
+- Pass a method such as `_buildRow` as `itemBuilder`, not a closure, and only the
+  rows that changed are built again. The method must depend only on its item and
+  the context.
+- The scroll position counts from an item in the middle, so do not save it.
 
 ## What they take care of
 
