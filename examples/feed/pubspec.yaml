@@ -34,6 +34,8 @@ dependency_overrides:
     path: ../../packages/headwater
   headwater_core:
     path: ../../packages/headwater_core
+  headwater_realtime:
+    path: ../../packages/headwater_realtime
 
 flutter:
   uses-material-design: true

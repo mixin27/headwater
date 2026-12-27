@@ -21,7 +21,7 @@ final flutter = () {
 }();
 
 /// Apps with their own dependencies, outside the workspace.
-const apps = ['examples/feed', 'examples/offline_catalog'];
+const apps = ['examples/feed', 'examples/market', 'examples/offline_catalog'];
 
 final suites = <String, Map<String, Step>>{
   'format': {
@@ -171,7 +171,9 @@ dependencies:
   headwater_dio: ${package('headwater_dio')}
   headwater_drift: ${package('headwater_drift')}
   headwater_entities: ${package('headwater_entities')}
+  headwater_realtime: ${package('headwater_realtime')}
 dependency_overrides:
+  headwater: ${package('headwater')}
   headwater_core: ${package('headwater_core')}
 ''');
     final web = File(p.join(work.path, 'bin', 'web.dart'))
@@ -182,11 +184,14 @@ import 'package:headwater/headwater.dart';
 import 'package:headwater_dio/headwater_dio.dart';
 import 'package:headwater_drift/headwater_drift.dart';
 import 'package:headwater_entities/headwater_entities.dart';
+import 'package:headwater_realtime/headwater_realtime.dart';
 
 void main() => print([
   DataClient(config: ClientConfig(entities: EntityStore())),
   Dio().fetchQuery<int>,
   DriftCacheStore.new,
+  LiveHub.new,
+  LiveSocket.new,
 ]);
 ''');
     final main = File(p.join(work.path, 'bin', 'main.dart'))

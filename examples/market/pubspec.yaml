@@ -1,0 +1,34 @@
+name: market
+description: Example market with live prices and events that get lost.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  headwater_flutter:
+    path: ../../packages/headwater_flutter
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  lints: ^6.0.0
+
+# The headwater packages are not on pub.dev, so use the ones in this repository.
+dependency_overrides:
+  headwater:
+    path: ../../packages/headwater
+  headwater_core:
+    path: ../../packages/headwater_core
+  headwater_realtime:
+    path: ../../packages/headwater_realtime
+
+flutter:
+  uses-material-design: true

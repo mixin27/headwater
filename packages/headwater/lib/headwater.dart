@@ -19,6 +19,8 @@ export 'src/client.dart'
     show
         BatchItem,
         ClientConfig,
+        ClientExtension,
+        ClientLink,
         ClientStats,
         DataClient,
         DataMutation,

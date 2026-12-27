@@ -4,5 +4,6 @@
   lifecycle.
 - Build from a query with `QueryBuilder`, or from part of one with
   `QuerySelector`.
+- Build from live topics with `LiveBuilder` and `LiveSelector`.
 - Show long lists with `PagedBuilder` and `PagedListView`, which loads more in
   both directions and keeps its place.

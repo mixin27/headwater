@@ -213,6 +213,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0-dev.1"
+  headwater_realtime:
+    dependency: "direct overridden"
+    description:
+      path: "../../packages/headwater_realtime"
+      relative: true
+    source: path
+    version: "0.1.0-dev.1"
   hooks:
     dependency: transitive
     description:

@@ -56,6 +56,21 @@ enum DataEventKind {
 
   /// A write was cancelled before it was sent.
   mutationCancelled,
+
+  /// A live topic is connected.
+  liveConnected,
+
+  /// A live topic lost its connection and will connect again.
+  liveDisconnected,
+
+  /// A live topic noticed that events are missing.
+  liveGap,
+
+  /// A live topic has everything again after it connected or missed events.
+  liveRecovered,
+
+  /// A live topic could not get what it missed.
+  liveDegraded,
 }
 
 /// A diagnostic event. It never holds keys, scopes, values or error text.

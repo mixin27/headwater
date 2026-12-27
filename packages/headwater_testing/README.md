@@ -32,6 +32,7 @@ void main() {
 | Helper | Purpose |
 |---|---|
 | `FakeSource` | A data source whose calls stay open until you finish them |
+| `FakeLiveSource` | A live source that sends only what you tell it to |
 | `FakeClock` | A clock that moves only when you say so |
 | `settle` | Runs queued asynchronous work without real waiting |
 | `MemoryCacheStore` | A store that survives a simulated restart, and can fail or hang |

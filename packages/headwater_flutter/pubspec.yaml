@@ -21,6 +21,7 @@ dependencies:
   flutter:
     sdk: flutter
   headwater: ^0.1.0-dev.1
+  headwater_realtime: ^0.1.0-dev.1
 
 dev_dependencies:
   flutter_test:

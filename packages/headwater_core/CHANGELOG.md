@@ -6,4 +6,5 @@
 - Add `ValueCodec`, `JsonValueCodec`, `CacheStore` and `RecordOwner` for saving
   data on disk.
 - Add `EntityHost`, `LocalEdit` and `EditStack` for shared records and edits.
+- Add `LiveSource`, `LiveEvent` and `LiveReady` for servers that send changes.
 - Add `FakeClock` in `package:headwater_core/testing.dart`.

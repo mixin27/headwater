@@ -8,6 +8,7 @@ part 'disk.dart';
 part 'edit.dart';
 part 'entry.dart';
 part 'execution.dart';
+part 'extension.dart';
 part 'mutation.dart';
 part 'pages.dart';
 part 'query.dart';
@@ -247,6 +248,7 @@ final class DataClient {
   /// Unused entries, least recently used first.
   final Set<_Entry<Object?>> _inactive = {};
   int _revision = 0;
+  final Set<ClientLink> _links = {};
 
   /// Counts requests and answered writes, to tell which came first.
   int _now = 0;
@@ -629,6 +631,9 @@ final class DataClient {
     for (final entry in _session.entries.values.toList()) {
       entry.reloadAfter(spread * _random.nextDouble());
     }
+    for (final link in _links.toList()) {
+      link._extension.revalidate(spread * _random.nextDouble());
+    }
   }
 
   /// Sends a write.
@@ -724,6 +729,9 @@ final class DataClient {
       _session = _parked.remove(newScope) ?? _Session(newScope);
       if (!purge) _parked[old.scope] = old;
     }
+    for (final link in _links.toList()) {
+      link._extension.scopeChanged();
+    }
     for (final entry in old.entries.values.toList()) {
       entry.detach(const ScopeChangedFailure(), keepValue: !purge);
     }
@@ -745,6 +753,14 @@ final class DataClient {
     return Future.wait([saving, ?clearing]).then((_) {});
   }
 
+  /// Connects something that must follow this client, such as live updates.
+  ClientLink attach(ClientExtension extension) {
+    _checkOpen();
+    final link = ClientLink._(this, extension);
+    _links.add(link);
+    return link;
+  }
+
   /// Adds an observer. It receives events until [removeObserver] is called.
   void addObserver(DataObserver observer) => _observers.add(observer);
 
@@ -764,6 +780,10 @@ final class DataClient {
 
   Future<void> _close() {
     final saves = <Future<void>>[];
+    for (final link in _links.toList()) {
+      link._extension.clientClosed();
+    }
+    _links.clear();
     for (final session in [_session, ..._parked.values]) {
       for (final entry in session.entries.values.toList()) {
         entry.detach(const ClosedFailure(), keepValue: false);

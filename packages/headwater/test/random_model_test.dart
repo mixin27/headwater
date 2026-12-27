@@ -23,6 +23,13 @@ class _Model {
   /// The number of the call whose result may be accepted.
   int? running;
   bool background = false;
+
+  /// Whether the running call replaced one that was out of date.
+  bool replacement = false;
+  bool nextReplaces = false;
+
+  /// The reads that asked before the running call went out of date.
+  int? readsBefore;
   final List<ReadHandle<String>> reads = [];
   int watchers = 0;
 
@@ -60,7 +67,10 @@ Future<String?> _run(int seed, int steps) async {
       names.add('${context.scope.principal}/$key/$id');
       final model = models[key]!;
       if (model.running != null) problems.add('second call for $key');
-      model.running = id;
+      model
+        ..running = id
+        ..replacement = model.nextReplaces
+        ..nextReplaces = false;
       return source.fetch(context);
     },
   );
@@ -70,7 +80,10 @@ Future<String?> _run(int seed, int steps) async {
   bool fresh(_Model m) =>
       usable(m) && !m.invalidated && clock.elapsed() - m.at < _policy.staleTime;
   void release(_Model m) {
-    if (!m.needed && !m.background) m.running = null;
+    if (m.needed || m.background) return;
+    m
+      ..running = null
+      ..readsBefore = null;
   }
 
   for (var step = 0; step < steps && problems.isEmpty; step++) {
@@ -123,7 +136,10 @@ Future<String?> _run(int seed, int steps) async {
         subscriptions.removeAt(random.nextInt(subscriptions.length))();
       case 4 when model.reads.isNotEmpty:
         log.add('cancel $key');
-        model.reads.removeAt(random.nextInt(model.reads.length)).cancel();
+        final index = random.nextInt(model.reads.length);
+        model.reads.removeAt(index).cancel();
+        final before = model.readsBefore;
+        if (before != null && index < before) model.readsBefore = before - 1;
         release(model);
       case 5 || 6 || 7:
         final open = [
@@ -135,15 +151,21 @@ Future<String?> _run(int seed, int steps) async {
         final fails = random.nextInt(4) == 0;
         log.add('${fails ? 'fail' : 'finish'} ${names[id]}');
         for (final m in models.values.where((m) => m.running == id)) {
+          final before = m.readsBefore;
           m
             ..running = null
             ..background = false
-            ..reads.clear();
+            ..readsBefore = null
+            ..reads.removeRange(
+              0,
+              fails ? m.reads.length : before ?? m.reads.length,
+            );
           if (!fails) {
             m
               ..value = names[id]
               ..at = clock.elapsed()
-              ..invalidated = false;
+              ..invalidated = before != null
+              ..nextReplaces = before != null && m.needed;
           }
         }
         // Not awaited: the shared settle below runs what follows.
@@ -154,10 +176,19 @@ Future<String?> _run(int seed, int steps) async {
         final evict = random.nextBool();
         log.add('${evict ? 'evict' : 'invalidate'} $key');
         if (evict) model.value = null;
-        model
-          ..invalidated = true
-          ..background = false
-          ..running = null;
+        model.invalidated = true;
+        if (!evict &&
+            model.running != null &&
+            model.replacement &&
+            model.needed) {
+          model.readsBefore ??= model.reads.length;
+        } else {
+          model
+            ..nextReplaces = model.running != null && model.needed
+            ..readsBefore = null
+            ..background = false
+            ..running = null;
+        }
         evict
             ? client.evict(QueryKey([key]))
             : client.invalidate(QueryKey([key]));

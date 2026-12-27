@@ -20,4 +20,5 @@
 - Load long lists page by page with `InfiniteDataQuery` and `openPages`, with a
   limited number of pages in memory.
 - Share records between queries with `DataQuery.entities`.
+- Connect other packages to the life of a client with `attach`.
 - Switch users safely with `changeScope`, and sign in again when a session ends.

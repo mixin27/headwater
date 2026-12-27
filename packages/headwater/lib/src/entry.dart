@@ -12,13 +12,22 @@ final class _Job<T> {
 
   /// Keeps running without listeners, for a refresh behind a stale value.
   bool background = false;
+
+  /// Whether it replaced a request that was out of date.
+  bool isReplacement = false;
+
+  /// When its result went out of date, if it may still finish.
+  int? outdatedAt;
 }
 
 /// A one-shot read that waits for the entry's request.
 final class _Waiter<T> {
-  _Waiter(this.priority, this.mode, {required this.allowsFallback});
+  _Waiter(this.priority, this.mode, this.since, {required this.allowsFallback});
 
   final Completer<T> completer = Completer<T>();
+
+  /// When it asked, on the client's own count.
+  final int since;
 
   final RequestPriority priority;
 
@@ -370,7 +379,12 @@ final class _Entry<T> {
     bool allowsFallback = false,
     bool supersede = false,
   }) {
-    final waiter = _Waiter<T>(priority, mode, allowsFallback: allowsFallback);
+    final waiter = _Waiter<T>(
+      priority,
+      mode,
+      ++client._now,
+      allowsFallback: allowsFallback,
+    );
     waiters.add(waiter);
     ensureJob(priority, supersede: supersede);
     return waiter;
@@ -598,7 +612,9 @@ final class _Entry<T> {
       retry: policy.retry,
       usesSlot: batch == null,
       call: (execution) {
-        started.calledAt = ++client._now;
+        started
+          ..calledAt = ++client._now
+          ..outdatedAt = null;
         shared?.loadStarted();
         return batch != null
             ? _BatchRun.join(execution, batch, source._item)
@@ -727,7 +743,14 @@ final class _Entry<T> {
       _duration(finished),
     );
     final accepted = shown;
+    final outdated = finished.outdatedAt;
+    if (outdated != null) invalidated = true;
     for (final waiter in _takeWaiters()) {
+      // It asked after the value went out of date, so it needs a newer one.
+      if (outdated != null && waiter.since > outdated) {
+        waiters.add(waiter);
+        continue;
+      }
       accepted is Present<T>
           ? waiter.completer.complete(accepted.value)
           // The record was removed while it was loading.
@@ -735,6 +758,14 @@ final class _Entry<T> {
               const RejectedFailure(code: 'removed'),
               StackTrace.current,
             );
+    }
+    if (outdated != null) {
+      _isReconciling = false;
+      if (isNeeded) {
+        _startJob(finished.execution.priority);
+        job!.isReplacement = true;
+      }
+      return;
     }
     // Something changed the records meanwhile, so ask once more. If they keep
     // changing, the value stays stale instead of loading again and again.
@@ -820,6 +851,17 @@ final class _Entry<T> {
       return _proceed();
     }
     final running = job;
+    if (!drop &&
+        running != null &&
+        running.execution.called &&
+        running.isReplacement &&
+        isNeeded) {
+      // Replacing it again and again would never show anything new. So let it
+      // finish, and load once more after that.
+      running.outdatedAt ??= ++client._now;
+      _publish();
+      return;
+    }
     if (running != null && (running.execution.called || !isNeeded)) {
       _abandonJob();
     }
@@ -830,6 +872,7 @@ final class _Entry<T> {
                 ? RequestPriority.normal
                 : RequestPriority.visible),
       );
+      job!.isReplacement = running != null;
     } else {
       _settle();
       _publish();

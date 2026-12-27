@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:headwater/headwater.dart';
+import 'package:headwater_realtime/headwater_realtime.dart';
 
 /// Provides a [DataClient] to the widgets below it.
 ///
@@ -16,7 +17,8 @@ class DataClientScope extends StatefulWidget {
     required this.child,
     this.revalidateOnResume = true,
     super.key,
-  }) : client = null;
+  }) : client = null,
+       live = null;
 
   /// Provides an existing client. You close it yourself.
   ///
@@ -24,6 +26,7 @@ class DataClientScope extends StatefulWidget {
   const DataClientScope.value({
     required DataClient this.client,
     required this.child,
+    this.live,
     this.revalidateOnResume = true,
     super.key,
   }) : create = null;
@@ -33,6 +36,9 @@ class DataClientScope extends StatefulWidget {
 
   /// The client that someone else owns.
   final DataClient? client;
+
+  /// The hub for live topics, if you created one for [client] yourself.
+  final LiveHub? live;
 
   /// Whether to call [DataClient.revalidate] when the app returns.
   final bool revalidateOnResume;
@@ -55,6 +61,15 @@ class DataClientScope extends StatefulWidget {
   static DataClient? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<InheritedDataClient>()?.client;
 
+  /// Returns the hub for live topics of the nearest client. It is created when
+  /// something needs it, and it closes with the client.
+  static LiveHub liveOf(BuildContext context) {
+    of(context);
+    return context
+        .dependOnInheritedWidgetOfExactType<InheritedDataClient>()!
+        .live();
+  }
+
   @override
   State<DataClientScope> createState() => _DataClientScopeState();
 }
@@ -63,6 +78,17 @@ class _DataClientScopeState extends State<DataClientScope> {
   DataClient? _owned;
   late final AppLifecycleListener _lifecycle;
   final ValueNotifier<bool> _visible = ValueNotifier(true);
+
+  LiveHub? _live;
+
+  LiveHub _liveHub() {
+    final given = widget.live;
+    if (given != null) return given;
+    final live = _live;
+    if (live != null && identical(live.client, _client)) return live;
+    live?.close();
+    return _live = LiveHub(_client);
+  }
 
   DataClient get _client => widget.client ?? (_owned ??= widget.create!());
 
@@ -92,6 +118,7 @@ class _DataClientScopeState extends State<DataClientScope> {
   void dispose() {
     _lifecycle.dispose();
     _visible.dispose();
+    _live?.close();
     _closeOwned();
     super.dispose();
   }
@@ -105,6 +132,7 @@ class _DataClientScopeState extends State<DataClientScope> {
   @override
   Widget build(BuildContext context) => InheritedDataClient(
     client: _client,
+    live: _liveHub,
     visible: _visible,
     child: widget.child,
   );
@@ -115,6 +143,7 @@ class InheritedDataClient extends InheritedWidget {
   /// Creates the widget.
   const InheritedDataClient({
     required this.client,
+    required this.live,
     required this.visible,
     required super.child,
     super.key,
@@ -122,6 +151,9 @@ class InheritedDataClient extends InheritedWidget {
 
   /// The client.
   final DataClient client;
+
+  /// Returns the hub for live topics.
+  final LiveHub Function() live;
 
   /// Whether the app is visible. Frames stop while it is hidden, so widgets
   /// listen to this instead of waiting for a rebuild.

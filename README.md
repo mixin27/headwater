@@ -14,6 +14,8 @@ takes care of the parts that are easy to get wrong:
 - **Long lists.** Pages load as the user scrolls, and only some stay in memory.
 - **Instant edits.** A change shows at once, and only that change is taken back if
   the server refuses it.
+- **Live updates.** Changes from a server show as they happen. A lost message is
+  noticed, and what it changed is loaded.
 - **Honest writes.** A write is confirmed, rejected or uncertain. One that may
   have worked is never sent twice behind your back.
 
@@ -39,6 +41,7 @@ client.watch(products).listen(render);
 | [headwater](packages/headwater) | Loading, caching, watching and changing data |
 | [headwater_flutter](packages/headwater_flutter) | Widgets that build from cached and live data |
 | [headwater_entities](packages/headwater_entities) | One version of a record on every screen |
+| [headwater_realtime](packages/headwater_realtime) | Live updates over WebSocket, server-sent events or polling |
 | [headwater_drift](packages/headwater_drift) | Saving data on disk with Drift |
 | [headwater_dio](packages/headwater_dio) | HTTP with Dio, including cache headers and precise failures |
 | [headwater_testing](packages/headwater_testing) | Testing code that uses headwater |
@@ -55,12 +58,13 @@ flutter pub get
 dart run examples/cli_quickstart/bin/cli_quickstart.dart
 ```
 
-There are two Flutter apps. [feed](examples/feed) is a long list with search,
+There are three Flutter apps. [feed](examples/feed) is a long list with search,
 paging and edits. [offline_catalog](examples/offline_catalog) keeps products in
-the app's own database. Both work without a connection:
+the app's own database. Both work without a connection. [market](examples/market)
+shows live prices, and lets you lose messages and break the connection:
 
 ```bash
-cd examples/feed
+cd examples/market
 flutter pub get
 flutter run
 ```

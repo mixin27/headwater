@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:headwater/headwater.dart';
 
 import 'client_scope.dart';
+import 'off_screen.dart';
 
 /// Watches a query and builds from its current snapshot.
 ///
@@ -109,36 +109,23 @@ class QuerySelector<T, S> extends StatefulWidget {
   State<QuerySelector<T, S>> createState() => _QuerySelectorState<T, S>();
 }
 
-class _QuerySelectorState<T, S> extends State<QuerySelector<T, S>> {
+class _QuerySelectorState<T, S> extends State<QuerySelector<T, S>>
+    with PausesOffScreen {
   DataClient? _client;
   DataScope? _scope;
   StreamSubscription<DataSnapshot<T>>? _subscription;
   DataSnapshot<T> _snapshot = const DataSnapshot.empty();
   late S _selected;
 
-  ValueListenable<bool>? _visible;
-  bool _onScreen = true;
-  bool _paused = false;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final inherited = context
-        .dependOnInheritedWidgetOfExactType<InheritedDataClient>();
-    if (!identical(_visible, inherited?.visible)) {
-      _visible?.removeListener(_onVisibility);
-      _visible = inherited?.visible;
-      _visible?.addListener(_onVisibility);
-    }
-    // The replacement does not exist in the oldest Flutter that we support.
-    // ignore: deprecated_member_use
-    _onScreen = TickerMode.of(context);
     final client = widget.client ?? DataClientScope.of(context);
     if (!identical(client, _client)) {
       _client = client;
       _listen();
     }
-    _updatePaused();
+    followVisibility();
   }
 
   @override
@@ -156,7 +143,6 @@ class _QuerySelectorState<T, S> extends State<QuerySelector<T, S>> {
 
   @override
   void dispose() {
-    _visible?.removeListener(_onVisibility);
     unawaited(_subscription?.cancel());
     super.dispose();
   }
@@ -187,7 +173,7 @@ class _QuerySelectorState<T, S> extends State<QuerySelector<T, S>> {
         ..onDone(() {
           if (identical(_subscription, subscription)) _onEnded();
         });
-      if (_paused) subscription.pause();
+      if (isPaused) subscription.pause();
       _snapshot = _current(client);
     }
     // Only now, so that data both queries need is not loaded again.
@@ -234,17 +220,9 @@ class _QuerySelectorState<T, S> extends State<QuerySelector<T, S>> {
     if (widget.select(snapshot) != _selected) setState(() {});
   }
 
-  /// Called when the app is hidden or returns, outside of any build.
-  void _onVisibility() {
-    _updatePaused();
-    if (!_paused) setState(() {});
-  }
-
-  void _updatePaused() {
-    final paused = !_onScreen || !(_visible?.value ?? true);
-    if (paused == _paused) return;
-    _paused = paused;
-    if (paused) {
+  @override
+  void onPausedChanged() {
+    if (isPaused) {
       _subscription?.pause();
       return;
     }

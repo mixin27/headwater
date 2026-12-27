@@ -2,9 +2,9 @@
 
 Maintainer document. Do not link to it from public text.
 
-**Now:** M4 is built and waits for review. **Next:** M5, after approval. Its first
-test: a topic that misses messages while disconnected reports the gap, loads the
-current state, and does not apply an older message afterwards.
+**Now:** M5 is built and waits for review. **Next:** M6, after approval. Its first
+test: a sale made offline is still there after the app restarts, and reaches the
+server exactly once.
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
@@ -13,7 +13,7 @@ current state, and does not apply an older message afterwards.
 | M2 | All read modes, scheduler, deadlines, retries, polling, tags, basic mutations. Developer preview | `headwater_dio`, `headwater_testing` | Done locally |
 | M3 | Disk cache, app-owned database, widgets. Starts with a spike on adding our tables to an app's Drift database | `headwater_drift`, `headwater_flutter` | Done locally. Not run on Android |
 | M4 | Paging, normalized records, optimistic edits. Flutter preview | `headwater_entities` | Done locally. Not run on Android |
-| M5 | Live topics, gap recovery, bounded buffers. Live preview | `headwater_realtime` | |
+| M5 | Live topics, gap recovery, bounded buffers. Live preview | `headwater_realtime` | Done locally. Not run on Android |
 | M6 | Outbox, commands, groups, conflicts, `examples/pos_register`. Offline preview | `headwater_sync` | |
 | M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | |
 | M8 | Protocol v1, fixtures, Node.js SDK | server project | |
@@ -22,6 +22,43 @@ current state, and does not apply an older message afterwards.
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
+
+## Evidence: M5, 2026-12-27
+
+Same machine and SDKs as below. Decisions: [ADR 7](adr/0007-live-topics.md).
+
+| Requirement | Evidence |
+|---|---|
+| T05, live | `records_test.dart` in `headwater_realtime`: a live change, a removal and an unversioned change against a slow response |
+| T08 | `recovery_test.dart`, with the spec's fixture of events 100 to 104. `random_test.dart`: 400 seeds for each kind of topic, with loss, repeats, reordering, drops, stale loads and full buffers |
+| T09 | `pressure_test.dart`: newest values, ordered events, pausing, bytes, the limit for all topics, a feed that saves slowly |
+| T12, real echo | `records_test.dart`: the echo of A comes first, then A is refused, B stays |
+| T15, live | `lifecycle_test.dart`: 200 rounds with paused listeners. `live_test.dart` in `headwater_flutter` |
+| Real WebSocket | `web_socket_test.dart`, local server with lost messages and broken connections |
+| Preview app | `examples/market`: 1,000 trades/s with loss, a broken connection and a server that refuses, while scrolling. One scenario run as a widget test, and on the iOS 27 simulator (iPhone 18 Pro) and macOS |
+
+Benchmark `bin/live.dart` with `dart run`, one run. Two events per trade, one
+message in 2,000 lost. The 10 minutes are simulated time, not a real soak.
+
+| | Result |
+|---|---|
+| 10 min at 1,000 trades/s | 1,200,000 events, 2.3 µs of work each |
+| 10 s at 10,000 trades/s | 200,000 events, 2.6 µs each, about 5% of a core |
+| Lost messages | 690. 270 gaps in the ordered topic, all recovered |
+| Ordered value out of date after a gap | Median 400 ms, 99% within 1.2 s, with loads of 100 ms |
+| Ordered value wrong | At no moment, in about 5,300 states |
+| Most events waiting | 4,097 in one topic |
+| Longest wait in real time at 10,000 trades/s | about 130 ms, with updates every 100 ms |
+
+- `dart run tool/check.dart`: all 26 steps pass, in about 45 seconds.
+- 63 bugs planted in scratch copies. 61 are caught, 3 of them only after new
+  tests. One of the others is harmless, because a closed connection has no
+  handlers left. The other showed a branch that was not needed. It is gone.
+- Bugs found and fixed: a request that was restarted for as long as
+  invalidations came faster than answers, and a check during gaps that took five
+  times longer than the rest of the work.
+- `dart pub publish --dry-run` on copies without `publish_to`: 0 warnings for
+  all eight packages. The code in the new README parts was compiled.
 
 ## Evidence: M4, 2026-12-27
 
@@ -143,8 +180,9 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
 - Clients or isolates that share one store are not coordinated.
 - The Dio adapter has not run in a browser. Only its failure mapping is tested in
   Node.js.
-- Paging has not been measured in a profile build, so there are no frame times.
-- Invalidating faster than a request completes keeps restarting it. Revisit when
-  live updates arrive in M5.
+- Paging has not been measured in a profile build either.
+- Events are applied on the isolate of the app. ADR 7 has the numbers.
+- Live topics have not run in a browser, against a real backend, or for hours.
+- Scrolling with live data has not been measured in a profile build.
 - Writes are lost when the app stops, until M6.
 - Package names are not reserved until they are published.

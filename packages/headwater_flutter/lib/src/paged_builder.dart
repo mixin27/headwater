@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:headwater/headwater.dart';
 
 import 'client_scope.dart';
+import 'off_screen.dart';
 
 /// Opens a paged list and builds from what is loaded.
 ///
@@ -57,35 +57,22 @@ class PagedBuilder<T, C extends Object> extends StatefulWidget {
   State<PagedBuilder<T, C>> createState() => _PagedBuilderState<T, C>();
 }
 
-class _PagedBuilderState<T, C extends Object>
-    extends State<PagedBuilder<T, C>> {
+class _PagedBuilderState<T, C extends Object> extends State<PagedBuilder<T, C>>
+    with PausesOffScreen {
   DataClient? _client;
   DataScope? _scope;
   Pager<T, C>? _pager;
   StreamSubscription<PagedSnapshot<T>>? _subscription;
-  ValueListenable<bool>? _visible;
-  bool _onScreen = true;
-  bool _isPaused = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final inherited = context
-        .dependOnInheritedWidgetOfExactType<InheritedDataClient>();
-    if (!identical(_visible, inherited?.visible)) {
-      _visible?.removeListener(_onVisibility);
-      _visible = inherited?.visible;
-      _visible?.addListener(_onVisibility);
-    }
-    // The replacement does not exist in the oldest Flutter that we support.
-    // ignore: deprecated_member_use
-    _onScreen = TickerMode.of(context);
     final client = widget.client ?? DataClientScope.of(context);
     if (!identical(client, _client)) {
       _client = client;
       _open();
     }
-    _updatePaused();
+    followVisibility();
   }
 
   @override
@@ -101,7 +88,6 @@ class _PagedBuilderState<T, C extends Object>
 
   @override
   void dispose() {
-    _visible?.removeListener(_onVisibility);
     unawaited(_subscription?.cancel());
     _pager?.close();
     super.dispose();
@@ -115,11 +101,11 @@ class _PagedBuilderState<T, C extends Object>
     _scope = client.scope;
     if (!client.isClosed) {
       final pager = _pager = client.openPages(widget.query, from: widget.from);
-      if (_isPaused) pager.pause();
+      if (isPaused) pager.pause();
       _subscription = pager.stream.listen((_) {
         if (!mounted || !identical(pager, _pager)) return;
         // It ends when the scope changes. Start again for the new one.
-        if (pager.isClosed && !client.isClosed && !_isPaused) _open();
+        if (pager.isClosed && !client.isClosed && !isPaused) _open();
         setState(() {});
       });
     }
@@ -127,16 +113,8 @@ class _PagedBuilderState<T, C extends Object>
     old?.close();
   }
 
-  /// Called when the app is hidden or returns, outside of any build.
-  void _onVisibility() {
-    _updatePaused();
-    if (!_isPaused) setState(() {});
-  }
-
-  void _updatePaused() {
-    final isPaused = !_onScreen || !(_visible?.value ?? true);
-    if (isPaused == _isPaused) return;
-    _isPaused = isPaused;
+  @override
+  void onPausedChanged() {
     if (isPaused) {
       _pager?.pause();
     } else if (_client!.scope != _scope && !_client!.isClosed) {

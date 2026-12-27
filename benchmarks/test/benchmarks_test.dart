@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'package:benchmarks/live.dart';
 import 'package:benchmarks/pages.dart';
 import 'package:benchmarks/records.dart';
 import 'package:test/test.dart';
@@ -13,6 +14,11 @@ void main() {
 
   test('changing one record stays within its limits', () async {
     final report = await measureRecords(count: 5000, changes: 200);
+    expect(report.failures, isEmpty, reason: report.lines.join('\n'));
+  });
+
+  test('a live market with lost messages stays right', () async {
+    final report = await measureMarket(minutes: 1, burstSeconds: 2);
     expect(report.failures, isEmpty, reason: report.lines.join('\n'));
   });
 }

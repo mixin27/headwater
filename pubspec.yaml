@@ -12,6 +12,7 @@ workspace:
   - packages/headwater_drift
   - packages/headwater_entities
   - packages/headwater_flutter
+  - packages/headwater_realtime
   - packages/headwater_testing
   - benchmarks
   - examples/cli_quickstart

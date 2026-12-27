@@ -263,4 +263,69 @@ void main() {
       expect(h.clock.activeTimers, 0);
     });
   });
+
+  group('invalidating again and again', () {
+    test('still shows new values', () async {
+      final h = Harness();
+      final source = FakeSource<String>();
+      final values = <String?>[];
+      h.client.watch(query(source)).listen((s) => values.add(s.valueOrNull));
+      await settle();
+      await source.succeed(0, 'v0');
+      // Faster than any request completes.
+      for (var i = 0; i < 2; i++) {
+        h.client.invalidate(QueryKey(const ['item']));
+        await settle();
+      }
+      for (var i = 1; i <= 20; i++) {
+        h.client.invalidate(QueryKey(const ['item']));
+        await settle();
+        final open = source.calls.indexWhere(
+          (call) => !call.isFinished && !call.isCancelled,
+        );
+        await source.succeed(open, 'v$i');
+      }
+      expect(values.last, 'v20');
+      expect(h.client.peek(query(source)).isStale, isTrue);
+      await source.succeed(source.calls.length - 1, 'final');
+      expect(values.last, 'final');
+      expect(h.client.peek(query(source)).freshness, Freshness.fresh);
+      expect(source.openCalls, 1, reason: 'only the first one was replaced');
+    });
+
+    test('a read that asked later gets a newer value', () async {
+      final h = Harness();
+      final source = FakeSource<String>();
+      final key = QueryKey(const ['item']);
+      final early = h.client.refresh(query(source));
+      await settle();
+      h.client.invalidate(key);
+      await settle();
+      h.client.invalidate(key);
+      await settle();
+      expect(source.calls, hasLength(2));
+      final late = h.client.refresh(query(source));
+      await settle();
+      await source.succeed(1, 'before');
+      expect(await early, 'before');
+      await source.succeed(2, 'after');
+      expect(await late, 'after');
+    });
+
+    test('a removed value is never shown again', () async {
+      final h = Harness();
+      final source = FakeSource<String>();
+      final key = QueryKey(const ['item']);
+      final read = h.client.refresh(query(source));
+      await settle();
+      h.client.invalidate(key);
+      await settle();
+      h.client.evict(key);
+      await settle();
+      await source.succeed(1, 'old');
+      expect(h.client.peek(query(source)).hasValue, isFalse);
+      await source.succeed(2, 'new');
+      expect(await read, 'new');
+    });
+  });
 }
