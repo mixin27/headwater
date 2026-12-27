@@ -65,6 +65,21 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('low memory removes what no widget shows', (tester) async {
+    final other = client.fetch(item('b'));
+    await settle();
+    await source.succeed(0, 'unused');
+    await other;
+    await show(tester, view());
+    await source.succeed(1, 'shown');
+    tester.binding.handleMemoryPressure();
+    expect(client.peek(item('b')).hasValue, isFalse);
+    expect(client.peek(item()).valueOrNull, 'shown');
+    await tester.pumpWidget(const SizedBox());
+    tester.binding.handleMemoryPressure();
+    expect(client.peek(item()).hasValue, isTrue, reason: 'the scope is gone');
+  });
+
   testWidgets('shows loading in the first frame, then each state', (
     tester,
   ) async {

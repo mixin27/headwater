@@ -1,0 +1,32 @@
+name: headwater_devtools_extension
+description: The headwater tab in DevTools. It is built into headwater_devtools.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  devtools_extensions: ^0.6.0
+  flutter:
+    sdk: flutter
+  headwater: ^0.1.0-dev.1
+  headwater_devtools:
+    path: ../packages/headwater_devtools
+  material_ui: ^1.1.0
+  vm_service: ^15.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^6.0.0
+
+dependency_overrides:
+  headwater:
+    path: ../packages/headwater
+  headwater_core:
+    path: ../packages/headwater_core
+
+flutter:
+  uses-material-design: true

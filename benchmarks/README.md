@@ -6,6 +6,8 @@ dart run bin/pages.dart
 dart run bin/records.dart
 dart run bin/live.dart
 dart run bin/outbox.dart
+dart run bin/reads.dart
+dart run bin/policies.dart
 ```
 
 `pages.dart` scrolls through a SQLite table with 1,000,000 rows, 50 at a time,
@@ -26,5 +28,28 @@ connection, and then sends them. One answer in ten gets lost, and the app stops
 five times without warning. It fails if an edit is lost or done twice, or if
 edits of one device are a conflict with each other.
 
+`reads.dart` reads 1 KiB values from memory and from a SQLite file, with and
+without a recording, and compares that with a plain map. It fails if 1,000
+readers cause more than one request, if 95% of the reads are not within 5 ms from
+memory and 50 ms from disk, or if something is left after 60,000 listeners.
+
+`policies.dart` replays the same reads with and without
+`EvictionPolicy.leastUsed` and `ClientConfig.adaptsToServer`. It fails if they do
+not help where they should, or if they keep more in memory. The time for the busy
+server is simulated.
+
 The tests run them with less data, and check the limits but not the times. Times
 depend on your computer, so compare only runs on the same one.
+
+Scrolling is measured in profile builds of two examples, on a computer or a real
+phone. [market](../examples/market) scrolls through 500 prices, without trades
+and with 1,000 a second. [feed](../examples/feed) scrolls through pages that load
+and are saved:
+
+```bash
+cd examples/market # or examples/feed
+flutter drive --profile -d macos --driver=test_driver/integration_test.dart --target=integration_test/scroll_profile.dart
+```
+
+It fails if 1% of the frames or more take longer than the screen allows. Keep the
+window visible, because hidden windows do not draw.

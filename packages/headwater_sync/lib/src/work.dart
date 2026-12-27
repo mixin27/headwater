@@ -20,7 +20,8 @@ final class _Work {
   bool entriesChanged = false;
 
   /// What to tell observers when the transaction is saved.
-  final List<(DataEventKind, String?)> events = [];
+  /// The kind, label, entry and reason of what happened.
+  final List<(DataEventKind, String?, String?, String?)> events = [];
   final Set<String> outdatedTags = {};
 
   final Map<String, List<RecordChange>?> _changes = {};
@@ -65,10 +66,13 @@ final class _Work {
     return store.putEntry(scope, entry._toStored());
   }
 
-  void event(DataEventKind kind, OutboxEntry entry) => events.add((
-    kind,
-    entry._calls.length == 1 ? entry._calls.single.name : 'group',
-  ));
+  void event(DataEventKind kind, OutboxEntry entry, [String? reason]) =>
+      events.add((
+        kind,
+        entry._calls.length == 1 ? entry._calls.single.name : 'group',
+        entry.id,
+        reason,
+      ));
 
   /// The changes of an entry, or `null` if this app cannot read it.
   List<RecordChange>? changesOf(OutboxEntry entry) =>

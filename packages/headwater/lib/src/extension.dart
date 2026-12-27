@@ -34,7 +34,19 @@ final class ClientLink {
   String newId() => _client._newId();
 
   /// Sends a diagnostic event to the client's observers.
-  void emit(DataEventKind kind, [String? label]) => _client._emit(kind, label);
+  ///
+  /// [trace] connects events that belong together, see [newTrace]. [reason] must
+  /// be a fixed word, never text from a server.
+  void emit(
+    DataEventKind kind, {
+    String? label,
+    int? trace,
+    String? reason,
+    int? count,
+  }) => _client._emit(kind, label, trace: trace, reason: reason, count: count);
+
+  /// Returns a number for [DataEvent.trace].
+  int newTrace() => ++_client._traces;
 
   /// Stops following the client.
   void detach() => _client._links.remove(this);

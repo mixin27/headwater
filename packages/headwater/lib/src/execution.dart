@@ -20,10 +20,20 @@ final class _Execution<R> {
     this.mayRetry,
     this.onAttemptFailed,
     this.onRetry,
+    this.onAttempt,
     this.onLate,
     this.usesSlot = true,
     String? operationId,
-  }) : operationId = operationId ?? client._newId();
+  }) : operationId = operationId ?? client._newId() {
+    final caller = Zone.current[_executionZoneKey];
+    // Timers keep the zone of a request long after it ended.
+    if (caller is _Execution<Object?> &&
+        identical(caller.client, client) &&
+        caller.sending &&
+        !caller.settled) {
+      parent = caller.trace;
+    }
+  }
 
   final DataClient client;
   final _Session session;
@@ -33,6 +43,14 @@ final class _Execution<R> {
   final String? group;
   final String operationId;
 
+  /// Names this request in diagnostics.
+  late final int trace = ++client._traces;
+
+  /// The [trace] of the request whose function started this one.
+  int? parent;
+
+  Duration _submittedAt = Duration.zero;
+
   /// Whether it takes a place in [pool]. Batch members do not: their batch does.
   final bool usesSlot;
 
@@ -41,7 +59,10 @@ final class _Execution<R> {
   final void Function(DataFailure failure, StackTrace stack) onFailed;
   final bool Function(SourceFailure failure)? mayRetry;
   final void Function(DataFailure failure)? onAttemptFailed;
-  final void Function()? onRetry;
+  final void Function(SourceFailure failure)? onRetry;
+
+  /// Told that the function is called, and how long that waited for its turn.
+  final void Function(Duration waited)? onAttempt;
   final void Function()? onLate;
 
   /// Told about a higher priority, so a batch can follow its members.
@@ -74,6 +95,25 @@ final class _Execution<R> {
   CancelSignal get signal => _cancel.signal;
 
   Duration get timeLeft => timeout - (client._clock.elapsed() - startedAt);
+
+  /// What it does now, for diagnostics.
+  String get state => sending
+      ? waitingFor.isEmpty
+            ? 'sent'
+            : 'waiting for another request'
+      : _backoff != null
+      ? 'waiting to try again'
+      : 'queued';
+
+  Map<String, Object> describe(String? label) => {
+    'trace': trace,
+    'parent': ?parent,
+    'label': ?label,
+    'state': state,
+    'priority': priority.name,
+    'attempt': attempt,
+    'ageMs': (client._clock.elapsed() - startedAt).inMilliseconds,
+  };
 
   void start() {
     startedAt = client._clock.elapsed();
@@ -139,6 +179,7 @@ final class _Execution<R> {
   }
 
   void _submit() {
+    _submittedAt = client._clock.elapsed();
     if (!usesSlot) {
       unawaited(_attempt(null));
       return;
@@ -172,16 +213,21 @@ final class _Execution<R> {
     _tries++;
     called = true;
     sending = true;
+    onAttempt?.call(client._clock.elapsed() - _submittedAt);
+    final sentAt = pool.sent++;
     final signIns = session.signIns;
     final R result;
     try {
       result = await _callInZone();
     } on Object catch (error, stack) {
+      final failure = _describe(error, stack);
+      if (usesSlot) pool.report(group, sentAt, failure);
       leave();
       if (settled) return onLate?.call();
-      _onAttemptFailed(_describe(error, stack), stack, signIns);
+      _onAttemptFailed(failure, stack, signIns);
       return;
     }
+    if (usesSlot) pool.report(group, sentAt, null);
     leave();
     if (settled) return onLate?.call();
     _settle();
@@ -237,7 +283,7 @@ final class _Execution<R> {
       final delay = retry._delay(_tries, client._random, asked);
       if (delay < timeLeft) {
         _serverAskedToWait = asked != null;
-        onRetry?.call();
+        onRetry?.call(failure);
         _backoff = client._schedule(delay, () {
           _backoff = null;
           _submit();

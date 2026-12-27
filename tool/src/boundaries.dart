@@ -8,6 +8,7 @@ import 'package:yaml/yaml.dart';
 const allowedDependencies = <String, Set<String>>{
   'headwater_core': {},
   'headwater': {'headwater_core'},
+  'headwater_devtools': {'headwater'},
   'headwater_dio': {'headwater_core'},
   'headwater_drift': {'headwater_core'},
   'headwater_entities': {'headwater_core'},
@@ -15,6 +16,7 @@ const allowedDependencies = <String, Set<String>>{
   'headwater_realtime': {'headwater'},
   'headwater_sync': {'headwater'},
   'headwater_testing': {'headwater_core'},
+  'headwater_tracelens': {'headwater_core'},
 };
 
 /// Packages that may use Flutter.

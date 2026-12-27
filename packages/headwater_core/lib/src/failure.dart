@@ -8,6 +8,23 @@ sealed class DataFailure implements Exception {
   /// A short, safe description.
   String get message;
 
+  /// A fixed word for diagnostics, such as `timeout`. It never holds text from a
+  /// server or an exception.
+  String get reason => switch (this) {
+    TransportFailure(:final problem) => problem.name,
+    AccessFailure(:final problem) => problem.name,
+    RejectedFailure() => 'rejected',
+    DataFormatFailure() => 'format',
+    FetchFailure() => 'exception',
+    CacheMissFailure() => 'cacheMiss',
+    StorageFailure() => 'storage',
+    CapacityFailure() => 'capacity',
+    ConfigurationFailure() => 'configuration',
+    CancelledFailure() => 'cancelled',
+    ScopeChangedFailure() => 'scopeChanged',
+    ClosedFailure() => 'closed',
+  };
+
   @override
   String toString() => '$runtimeType: $message';
 }

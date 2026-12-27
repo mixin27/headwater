@@ -170,8 +170,7 @@ final class _MutationRun<I, R> implements _ScopedWork {
   }
 
   void start() {
-    client._emit(DataEventKind.mutationStarted, mutation.label);
-    execution = _Execution<R>(
+    final started = _Execution<R>(
       client: client,
       session: session,
       pool: client._writes,
@@ -193,14 +192,36 @@ final class _MutationRun<I, R> implements _ScopedWork {
       onAttemptFailed: (failure) {
         if (_mayHaveBeenApplied(failure)) _maybeApplied = true;
       },
-      onRetry: () =>
-          client._emit(DataEventKind.mutationRetryScheduled, mutation.label),
+      onAttempt: (waited) =>
+          _emit(DataEventKind.mutationSent, duration: waited),
+      onRetry: (failure) =>
+          _emit(DataEventKind.mutationRetryScheduled, reason: failure.reason),
       onDone: (value) => _end(MutationConfirmed._(value)),
       onFailed: (failure, _) => _end(_judge(failure)),
-      onLate: () =>
-          client._emit(DataEventKind.lateResultDiscarded, mutation.label),
-    )..start();
+      onLate: () => _emit(DataEventKind.lateResultDiscarded),
+    );
+    execution = started;
+    _emit(DataEventKind.mutationStarted);
+    started.start();
   }
+
+  @override
+  List<Map<String, Object>> describe() => [
+    {
+      'kind': 'write',
+      ...execution?.describe(mutation.label) ??
+          {'label': ?mutation.label, 'state': 'waiting for an earlier write'},
+    },
+  ];
+
+  void _emit(DataEventKind kind, {Duration? duration, String? reason}) =>
+      client._emit(
+        kind,
+        mutation.label,
+        run: execution,
+        duration: duration,
+        reason: reason,
+      );
 
   /// Shows the changes of this write. Throws what they throw.
   void _beginEdits() {
@@ -297,15 +318,19 @@ final class _MutationRun<I, R> implements _ScopedWork {
   void _end(MutationOutcome<R> result, {bool detached = false}) {
     session.work.remove(this);
     final started = execution?.startedAt;
-    client._emit(
+    _emit(
       switch (result) {
         MutationConfirmed() => DataEventKind.mutationConfirmed,
         MutationRejected() => DataEventKind.mutationRejected,
         MutationUncertain() => DataEventKind.mutationUncertain,
         MutationCancelled() => DataEventKind.mutationCancelled,
       },
-      mutation.label,
-      started == null ? null : client._clock.elapsed() - started,
+      duration: started == null ? null : client._clock.elapsed() - started,
+      reason: switch (result) {
+        MutationRejected(:final failure) ||
+        MutationUncertain(:final failure) => failure.reason,
+        _ => null,
+      },
     );
     if (!detached) {
       switch (result) {

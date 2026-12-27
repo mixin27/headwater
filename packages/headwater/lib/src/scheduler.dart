@@ -27,6 +27,24 @@ final class _Ticket {
   bool resuming = false;
 }
 
+/// How many requests a group may have at once, according to its server.
+final class _GroupLimit {
+  _GroupLimit(this.id, this.places);
+
+  /// Stands for the group in diagnostics, because its name can be an address.
+  final int id;
+
+  /// Grows by one after about as many successes as there are places.
+  double places;
+
+  /// Requests sent before this one say nothing new about the server.
+  int loweredAt = 0;
+
+  /// Nothing is sent until then.
+  Duration pausedUntil = Duration.zero;
+  Timer? timer;
+}
+
 /// Limits how many requests run at once, and picks which goes next.
 final class _Pool {
   _Pool(
@@ -35,6 +53,8 @@ final class _Pool {
     required this.perGroup,
     required this.background,
     required this.maxWaiting,
+    this.adapts = false,
+    this.onLimit,
   });
 
   /// Waiting this long raises a request by one priority level.
@@ -49,6 +69,85 @@ final class _Pool {
   final List<_Ticket> waiting = [];
   final Set<_Ticket> running = {};
   int _order = 0;
+
+  /// Whether limits follow what servers say.
+  final bool adapts;
+  final void Function(int limit)? onLimit;
+  final Map<String?, _GroupLimit> _limits = {};
+  int _limitIds = 0;
+
+  /// Counts sent requests.
+  int sent = 0;
+
+  /// The longest that one answer can stop a group. A server may ask for hours,
+  /// but often means only one of its functions.
+  static const Duration _longestPause = Duration(seconds: 30);
+
+  int _placesOf(String? group) =>
+      _limits[group]?.places.floor() ?? _mostPlaces(group);
+
+  int _mostPlaces(String? group) => group == null ? total : perGroup;
+
+  /// Learns from the end of a request that was the [sentAt]th one.
+  void report(String? group, int sentAt, DataFailure? failure) {
+    if (!adapts) return;
+    final known = _limits[group];
+    final isOld = known != null && sentAt < known.loweredAt;
+    if (failure case TransportFailure(
+      :final problem,
+      :final statusCode,
+      :final retryAfter,
+    ) when problem == TransportProblem.rateLimited || statusCode == 503) {
+      final limit =
+          known ??
+          (_limits[group] = _GroupLimit(
+            ++_limitIds,
+            _mostPlaces(group).toDouble(),
+          ));
+      if (retryAfter != null) _pause(limit, retryAfter);
+      if (isOld) return;
+      limit.loweredAt = sent;
+      _setPlaces(limit, limit.places / 2);
+    } else if (failure == null && known != null && !isOld) {
+      final limit = known;
+      _setPlaces(limit, limit.places + 1 / limit.places);
+      if (limit.places >= _mostPlaces(group) && limit.timer == null) {
+        _limits.remove(group);
+      }
+    }
+  }
+
+  void _setPlaces(_GroupLimit limit, double places) {
+    final before = limit.places.floor();
+    limit.places = places < 1 ? 1 : places;
+    final now = limit.places.floor();
+    if (now != before) onLimit?.call(now);
+  }
+
+  void _pause(_GroupLimit limit, Duration asked) {
+    final until =
+        clock.elapsed() + (asked > _longestPause ? _longestPause : asked);
+    if (until <= limit.pausedUntil) return;
+    limit
+      ..pausedUntil = until
+      ..timer?.cancel()
+      ..timer = clock.schedule(until - clock.elapsed(), () {
+        limit.timer = null;
+        pump();
+      });
+  }
+
+  List<Map<String, Object>> describe() => [
+    for (final MapEntry(key: group, value: limit) in _limits.entries)
+      {
+        'group': limit.id,
+        'places': limit.places.floor(),
+        'most': _mostPlaces(group),
+        'pausedMs': limit.timer == null
+            ? 0
+            : (limit.pausedUntil - clock.elapsed()).inMilliseconds,
+      },
+  ];
 
   void submit(_Ticket ticket) {
     ticket.order = _order++;
@@ -87,8 +186,10 @@ final class _Pool {
       return false;
     }
     final group = ticket.group;
-    return group == null ||
-        running.where((t) => t.group == group).length < perGroup;
+    if (_limits[group]?.timer != null) return false;
+    final places = _placesOf(group);
+    return places >= total ||
+        running.where((t) => t.group == group).length < places;
   }
 
   bool _before(_Ticket a, _Ticket b) {
@@ -142,6 +243,10 @@ final class _Pool {
     for (final ticket in running) {
       ticket.grace?.cancel();
     }
+    for (final limit in _limits.values) {
+      limit.timer?.cancel();
+    }
+    _limits.clear();
     waiting.clear();
     running.clear();
   }

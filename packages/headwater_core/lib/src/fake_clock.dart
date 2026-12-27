@@ -23,7 +23,12 @@ final class FakeClock implements Clock {
   @override
   Timer schedule(Duration delay, void Function() callback) {
     final wait = delay.isNegative ? Duration.zero : delay;
-    final timer = _FakeTimer(this, _elapsed + wait, callback);
+    // Real timers run in the zone that created them.
+    final timer = _FakeTimer(
+      this,
+      _elapsed + wait,
+      Zone.current.bindCallback(callback),
+    );
     _timers.add(timer);
     return timer;
   }

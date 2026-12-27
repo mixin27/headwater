@@ -8,6 +8,7 @@ environment:
 workspace:
   - packages/headwater_core
   - packages/headwater
+  - packages/headwater_devtools
   - packages/headwater_dio
   - packages/headwater_drift
   - packages/headwater_entities
@@ -15,6 +16,7 @@ workspace:
   - packages/headwater_realtime
   - packages/headwater_sync
   - packages/headwater_testing
+  - packages/headwater_tracelens
   - benchmarks
   - examples/cli_quickstart
 

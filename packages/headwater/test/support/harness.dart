@@ -17,6 +17,8 @@ const signedOut = AccessFailure(AccessProblem.unauthenticated);
 class Harness {
   Harness({
     int maxInactive = 256,
+    EvictionPolicy eviction = EvictionPolicy.leastRecent,
+    bool adapts = false,
     int maxReads = 6,
     int maxBackground = 2,
     int maxMutations = 4,
@@ -34,6 +36,8 @@ class Harness {
         store: store,
         defaultPolicy: policy,
         maxInactiveQueries: maxInactive,
+        eviction: eviction,
+        adaptsToServer: adapts,
         maxConcurrentReads: maxReads,
         maxBackgroundReads: maxBackground,
         maxConcurrentMutations: maxMutations,

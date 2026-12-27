@@ -18,6 +18,7 @@ takes care of the parts that are easy to get wrong:
   noticed, and what it changed is loaded.
 - **Offline work.** Writes made without a connection are saved, survive a crash,
   and reach the server once. Conflicts are settled by your rule or by a person.
+- **No guessing.** DevTools shows why data was loaded and what waits to be sent.
 - **Honest writes.** A write is confirmed, rejected or uncertain. One that may
   have worked is never sent twice behind your back.
 
@@ -47,6 +48,8 @@ client.watch(products).listen(render);
 | [headwater_sync](packages/headwater_sync) | Writing without a connection, and settling conflicts |
 | [headwater_drift](packages/headwater_drift) | Saving data on disk with Drift |
 | [headwater_dio](packages/headwater_dio) | HTTP with Dio, including cache headers and precise failures |
+| [headwater_devtools](packages/headwater_devtools) | Seeing in DevTools, or in a log, what the client does |
+| [headwater_tracelens](packages/headwater_tracelens) | Seeing reads and writes in TraceLens |
 | [headwater_testing](packages/headwater_testing) | Testing code that uses headwater |
 | [headwater_core](packages/headwater_core) | The shared types, for writing adapters |
 

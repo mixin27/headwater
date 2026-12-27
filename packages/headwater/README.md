@@ -270,6 +270,34 @@ refreshes, and 4 writes. Data on screen goes first, and waiting work rises in
 priority over time. Give queries a `group`, such as the host name, to run at
 most 4 at once for each. All of this can be changed in `ClientConfig`.
 
+Two settings are off by default, because they do not fit every app:
+
+- `adaptsToServer: true` sends less while a server answers that there are too
+  many requests, and more again when it works.
+- `eviction: EvictionPolicy.leastUsed` keeps popular values when someone scrolls
+  through many others.
+
+`client.releaseMemory()` removes all values from memory that nobody uses.
+
+## Seeing what happens
+
+Give queries a `label`, and add an observer:
+
+```dart
+final class Log implements DataObserver {
+  @override
+  void onEvent(DataEvent event) => print(event);
+}
+
+final client = DataClient(config: ClientConfig(observers: [Log()]));
+```
+
+Events say why a request was needed, how long it waited, how often it was tried
+and why it failed. They never contain keys, scopes, values or error text.
+`client.inspect()` describes what is in memory in the same way.
+[headwater_devtools](https://pub.dev/packages/headwater_devtools) shows all of it
+in DevTools.
+
 ## Cancelling requests
 
 `context.cancelSignal` triggers when nobody needs a result anymore, or when time

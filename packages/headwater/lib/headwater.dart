@@ -26,6 +26,7 @@ export 'src/client.dart'
         DataMutation,
         DataPage,
         DataQuery,
+        EvictionPolicy,
         InfiniteDataQuery,
         MutationCancelled,
         MutationConfirmed,

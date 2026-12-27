@@ -1,0 +1,6 @@
+name: headwater_devtools
+issueTracker: https://github.com/mixin27/headwater/issues
+version: 0.1.0
+# Icons.water_drop
+materialIconCodePoint: '0xf05a2'
+requiresConnection: true

@@ -29,7 +29,7 @@ part 'work.dart';
 ///
 /// await sync.add(sell, sale); // saved, and visible at once
 /// ```
-final class SyncEngine implements ClientExtension {
+final class SyncEngine implements ClientExtension, Inspectable {
   /// Creates an engine for [client] and starts it.
   ///
   /// List every operation that the app ever saved, so that old writes can still
@@ -1180,7 +1180,7 @@ final class SyncEngine implements ClientExtension {
     if (!mayHaveBeenApplied) {
       await _returnUnsent(work, entry);
       if (failure is! AccessFailure) {
-        work.event(DataEventKind.syncRetryScheduled, entry);
+        work.event(DataEventKind.syncRetryScheduled, entry, failure.reason);
       }
       return;
     }
@@ -1198,11 +1198,11 @@ final class SyncEngine implements ClientExtension {
         );
       }
       await work.save(entry);
-      work.event(DataEventKind.syncRetryScheduled, entry);
+      work.event(DataEventKind.syncRetryScheduled, entry, failure.reason);
     } else {
       entry._become(OutboxStatus.uncertain, work.now);
       await work.save(entry);
-      work.event(DataEventKind.syncUncertain, entry);
+      work.event(DataEventKind.syncUncertain, entry, failure.reason);
     }
   }
 
@@ -1307,7 +1307,7 @@ final class SyncEngine implements ClientExtension {
         _pullNow = true;
         _pullPause.extend(failure);
       }
-      _link.emit(DataEventKind.syncPullFailed);
+      _link.emit(DataEventKind.syncPullFailed, reason: failure.reason);
       _notify(const _Change({}, entries: false));
     }
   }
@@ -1380,7 +1380,12 @@ final class SyncEngine implements ClientExtension {
           pulledAt: start?.pulledAt,
         ),
       );
-      work.events.add((DataEventKind.syncRebuildStarted, feed.name));
+      work.events.add((
+        DataEventKind.syncRebuildStarted,
+        feed.name,
+        null,
+        null,
+      ));
       return false;
     }
     if (isOutdated) await work.store.clearStaged(scope, feed.name);
@@ -1459,8 +1464,8 @@ final class SyncEngine implements ClientExtension {
         _saved = null;
       }
     }
-    for (final (kind, label) in work.events) {
-      _link.emit(kind, label);
+    for (final (kind, label, id, reason) in work.events) {
+      _link.emit(kind, label: label, trace: _traceOf(kind, id), reason: reason);
     }
     if (_isClosed || scope != client.scope) return result;
     if (work.outdatedTags.isNotEmpty) client.invalidateTags(work.outdatedTags);
@@ -1489,6 +1494,55 @@ final class SyncEngine implements ClientExtension {
     } on Object catch (error, stack) {
       Error.throwWithStackTrace(_AppError(error, stack), stack);
     }
+  }
+
+  /// Numbers of open writes, which connect their diagnostic events.
+  final Map<String, int> _traces = {};
+
+  int? _traceOf(DataEventKind kind, String? id) {
+    if (id == null) return null;
+    final isOver =
+        kind == DataEventKind.syncConfirmed ||
+        kind == DataEventKind.syncRejected;
+    return isOver
+        ? _traces.remove(id) ?? _link.newTrace()
+        : _traces[id] ??= _link.newTrace();
+  }
+
+  @override
+  Future<Inspection> inspect() async {
+    final status = await this.status();
+    final stopped = await _read(
+      (reader, scope) => _outbox(reader, scope, {
+        OutboxStatus.conflict,
+        OutboxStatus.uncertain,
+        OutboxStatus.rejected,
+      }),
+    );
+    int ago(DateTime time) => _now.difference(time).inMilliseconds;
+    return Inspection(
+      'sync',
+      facts: {
+        for (final MapEntry(:key, :value) in status.counts.entries)
+          key.name: value,
+        'isSyncing': status.isSyncing,
+        'needsSignIn': status.needsSignIn,
+        'problem': ?status.failure?.reason,
+        if (status.oldestAt case final time?) 'oldestWaitingMs': ago(time),
+        if (status.pulledAt case final time?) 'readChangesAgoMs': ago(time),
+      },
+      items: [
+        for (final entry in stopped.take(100))
+          {
+            'label': entry.operations.length == 1
+                ? entry.operations.single.name
+                : 'group',
+            'status': entry.status.name,
+            'attempts': entry.attempts,
+            'ageMs': ago(entry.createdAt),
+          },
+      ],
+    );
   }
 
   /// Turns what a store throws into a [StorageFailure].

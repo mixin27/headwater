@@ -21,4 +21,9 @@
   limited number of pages in memory.
 - Share records between queries with `DataQuery.entities`.
 - Connect other packages to the life of a client with `attach`.
+- See why data was loaded with `addObserver`, and what is in memory with
+  `inspect`.
+- Free memory with `releaseMemory`, and keep popular values longer with
+  `EvictionPolicy.leastUsed`.
+- Send less while a server is busy with `ClientConfig.adaptsToServer`.
 - Switch users safely with `changeScope`, and sign in again when a session ends.

@@ -496,6 +496,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.6.20"
+  tracelens:
+    dependency: transitive
+    description:
+      name: tracelens
+      sha256: "44834b41a52a6dcb2cc5f660e51bf9264704eb0676d2ee36e6e794ddd8901dae"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
   typed_data:
     dependency: transitive
     description:

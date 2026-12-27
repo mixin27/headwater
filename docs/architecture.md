@@ -12,6 +12,8 @@ page and the [ADRs](adr/) override it where they differ.
 | `headwater_entities` | core | Shared records, which version wins, indexes |
 | `headwater_realtime` | `headwater` | Live topics, recovery, buffers, shared sockets |
 | `headwater_sync` | `headwater` | Outbox, commands, groups, conflicts, reading changes |
+| `headwater_devtools` | `headwater` | Recorder, reports, answers for DevTools |
+| `headwater_tracelens` | core, `tracelens` | Spans in TraceLens |
 | `headwater_dio` | core, `dio`, `http_parser` | HTTP requests, cache headers, failure mapping |
 | `headwater_drift` | core, `drift` | Cache tables, sync tables, connection to an app's tables |
 | `headwater_flutter` | `headwater`, `headwater_realtime`, Flutter | Client scope, builders, paged list, app lifecycle |
@@ -19,7 +21,9 @@ page and the [ADRs](adr/) override it where they differ.
 
 The Flutter apps in `examples` are outside the workspace, because they need a
 newer Flutter. They resolve their own dependencies, like a user's app.
-`benchmarks` is in the workspace and is never published.
+`benchmarks` is in the workspace and is never published. `devtools_extension` is
+the source of the tab in DevTools. It is outside the workspace for the same
+reason, and its compiled form is a part of `headwater_devtools`.
 
 Adapters depend on core only. `tool/src/boundaries.dart` holds the allowed
 dependencies.
@@ -68,6 +72,15 @@ dependencies.
 - Nothing is repeated unless the server can recognize it, or it surely never
   left the device. See [ADR 8](adr/0008-offline-writes.md).
 
+## How diagnostics stay private
+
+- An event has only numbers, fixed words, and names from the code. There is no
+  field that could hold a key, a scope, a value or error text.
+- The client describes itself with `inspect`, under the same rule. The other
+  packages add their part through `Inspectable`.
+- `privacy_test.dart` in `headwater_devtools` puts one secret in everything that
+  is private and searches all outputs for it. Extend it when you add a field.
+
 ## Inside the client
 
 `client.dart` is one library with these parts:
@@ -84,6 +97,7 @@ dependencies.
 | `edit.dart` | Changes to one query while a write runs |
 | `pages.dart` | The window of pages of a long list |
 | `extension.dart` | The hook for packages that follow the client |
+| `inspect.dart` | What the client holds, for tools |
 
 A fetcher that reads another query is recognized by its zone. That link is used
 to free its slot while it waits, and to find queries that wait for each other.
@@ -105,3 +119,5 @@ to free its slot while it waits, and to find queries that wait for each other.
 - [ADR 6](adr/0006-records-edits-and-pages.md): shared records, edits and pages
 - [ADR 7](adr/0007-live-topics.md): live topics, recovery and buffers
 - [ADR 8](adr/0008-offline-writes.md): offline writes and conflicts
+- [ADR 9](adr/0009-diagnostics-and-adaptive-policies.md): events, DevTools and
+  adaptive policies

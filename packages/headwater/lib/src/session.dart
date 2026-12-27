@@ -4,6 +4,9 @@ part of 'client.dart';
 abstract interface class _ScopedWork {
   /// Ends the work because its scope or client is going away.
   void detach(DataFailure reason);
+
+  /// The running request, for diagnostics.
+  List<Map<String, Object>> describe();
 }
 
 /// The data and work of one scope.
@@ -123,16 +126,16 @@ final class _PrivateRead<T> implements _ScopedWork {
         completer.complete((result as Fetched<T>).value);
       },
       onFailed: (failure, stack) {
-        _end(DataEventKind.fetchFailed);
+        _end(DataEventKind.fetchFailed, failure.reason);
         completer.completeError(failure, stack);
       },
-      onRetry: () =>
-          client._emit(DataEventKind.fetchRetryScheduled, query.label),
-      onLate: () =>
-          client._emit(DataEventKind.lateResultDiscarded, query.label),
+      onAttempt: (waited) => _emit(DataEventKind.fetchSent, duration: waited),
+      onRetry: (failure) =>
+          _emit(DataEventKind.fetchRetryScheduled, reason: failure.reason),
+      onLate: () => _emit(DataEventKind.lateResultDiscarded),
     );
     session.work.add(this);
-    client._emit(DataEventKind.fetchStarted, query.label);
+    _emit(DataEventKind.fetchStarted, cause: DataCause.uncached);
     execution.start();
   }
 
@@ -146,6 +149,11 @@ final class _PrivateRead<T> implements _ScopedWork {
   void cancel() => detach(const CancelledFailure());
 
   @override
+  List<Map<String, Object>> describe() => [
+    {'kind': 'read', ...execution.describe(query.label)},
+  ];
+
+  @override
   void detach(DataFailure reason) {
     if (completer.isCompleted) return;
     execution.cancel();
@@ -153,12 +161,26 @@ final class _PrivateRead<T> implements _ScopedWork {
     completer.completeError(reason, StackTrace.current);
   }
 
-  void _end(DataEventKind kind) {
+  void _emit(
+    DataEventKind kind, {
+    DataCause? cause,
+    Duration? duration,
+    String? reason,
+  }) => client._emit(
+    kind,
+    query.label,
+    run: execution,
+    cause: cause,
+    duration: duration,
+    reason: reason,
+  );
+
+  void _end(DataEventKind kind, [String? reason]) {
     session.work.remove(this);
-    client._emit(
+    _emit(
       kind,
-      query.label,
-      client._clock.elapsed() - execution.startedAt,
+      duration: client._clock.elapsed() - execution.startedAt,
+      reason: reason,
     );
   }
 }

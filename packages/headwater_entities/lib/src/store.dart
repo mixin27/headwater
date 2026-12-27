@@ -14,7 +14,7 @@ part 'type.dart';
 /// Create one for each client and pass it as `ClientConfig.entities`. Queries
 /// with `entities` put their records here. A record stays while a query, a
 /// listener or an unanswered write uses it.
-final class EntityStore implements EntityHost {
+final class EntityStore implements EntityHost, Inspectable {
   _Scope? _current;
 
   /// Scopes that were left without removing their values.
@@ -27,6 +27,22 @@ final class EntityStore implements EntityHost {
     ?_current,
     ..._parked.values,
   ].fold(0, (sum, scope) => sum + scope.length);
+
+  @override
+  Inspection inspect() => Inspection(
+    'records',
+    facts: {'inMemory': length},
+    items: [
+      for (final table in _current?._tables.values ?? const <_Table<Object?>>[])
+        {
+          'label': table.type.name,
+          'records': table.records.length,
+          'edited': table.records.values
+              .where(_current!.editing.contains)
+              .length,
+        },
+    ],
+  );
 
   /// Returns a record, or `null` if it is not in memory or was removed.
   E? get<E>(EntityType<E> type, Object id) =>

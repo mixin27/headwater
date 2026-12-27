@@ -214,6 +214,7 @@ void main() {
     await settle();
     expect(h.observer.kinds, [
       DataEventKind.fetchStarted,
+      DataEventKind.fetchSent,
       DataEventKind.fetchSucceeded,
       DataEventKind.cacheHit,
     ]);

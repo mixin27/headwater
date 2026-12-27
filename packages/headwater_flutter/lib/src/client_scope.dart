@@ -9,7 +9,8 @@ import 'package:headwater_realtime/headwater_realtime.dart';
 ///
 /// Put one above your app's navigator. It also follows the app's lifecycle:
 /// widgets stop polling while the app is hidden, and data that is out of date
-/// reloads when the app returns.
+/// reloads when the app returns. If the system runs low on memory, values that
+/// no widget uses are removed from memory.
 class DataClientScope extends StatefulWidget {
   /// Creates a client once and closes it when this widget is removed.
   const DataClientScope({
@@ -74,7 +75,8 @@ class DataClientScope extends StatefulWidget {
   State<DataClientScope> createState() => _DataClientScopeState();
 }
 
-class _DataClientScopeState extends State<DataClientScope> {
+class _DataClientScopeState extends State<DataClientScope>
+    with WidgetsBindingObserver {
   DataClient? _owned;
   late final AppLifecycleListener _lifecycle;
   final ValueNotifier<bool> _visible = ValueNotifier(true);
@@ -95,6 +97,7 @@ class _DataClientScopeState extends State<DataClientScope> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _lifecycle = AppLifecycleListener(
       onHide: () => _visible.value = false,
       onShow: () {
@@ -109,6 +112,12 @@ class _DataClientScopeState extends State<DataClientScope> {
   }
 
   @override
+  void didHaveMemoryPressure() {
+    final client = _client;
+    if (!client.isClosed) client.releaseMemory();
+  }
+
+  @override
   void didUpdateWidget(DataClientScope oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.client != null) _closeOwned();
@@ -116,6 +125,7 @@ class _DataClientScopeState extends State<DataClientScope> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     _visible.dispose();
     _live?.close();

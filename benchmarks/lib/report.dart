@@ -10,7 +10,10 @@ class Report {
     final sorted = [...micros]..sort();
     String at(double part) =>
         '${sorted[((sorted.length - 1) * part).round()]} µs';
-    add(name, 'median ${at(0.5)}, 99% within ${at(0.99)}');
+    add(
+      name,
+      'median ${at(0.5)}, 95% within ${at(0.95)}, 99% within ${at(0.99)}',
+    );
   }
 
   void check(String name, bool isOk) {

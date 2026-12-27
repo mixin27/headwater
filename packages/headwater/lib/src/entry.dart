@@ -174,7 +174,60 @@ final class _Entry<T> {
   Duration? _lastFinished;
   Duration? _unusedSince;
 
+  /// Names this entry in diagnostics.
+  late final int id = ++client._entryIds;
+
+  /// How often it was asked for. Halved when it is spared from removal.
+  int uses = 0;
+
+  /// Where the value came from, for diagnostics.
+  String? _source;
+
   Type get type => T;
+
+  void _emit(
+    DataEventKind kind, {
+    _Execution<Object?>? run,
+    DataCause? cause,
+    Duration? duration,
+    String? reason,
+  }) => client._emit(
+    kind,
+    query.label,
+    query: id,
+    run: run,
+    cause: cause,
+    duration: duration,
+    reason: reason,
+  );
+
+  Map<String, Object> describe({required bool isParked}) {
+    final freshness = _freshness(policy);
+    return {
+      'query': id,
+      'label': ?query.label,
+      'type': '$T',
+      'freshness': freshness.name,
+      'state': isRestoring
+          ? 'reading disk'
+          : job != null
+          ? 'loading'
+          : isParked
+          ? 'other user'
+          : watchers.isNotEmpty
+          ? 'watched'
+          : 'unused',
+      if (freshness != Freshness.none) ...{
+        'source': ?_source,
+        if (_confirmed) 'ageMs': _age.inMilliseconds,
+      },
+      'watchers': watchers.length,
+      'reads': waiters.length,
+      'uses': uses,
+      'edits': {...?_edits?.pending, ...?shared?.pendingWrites}.length,
+      'problem': ?failure?.reason,
+    };
+  }
 
   bool get _removed => !identical(session.entries[query.key], this);
 
@@ -277,7 +330,9 @@ final class _Entry<T> {
     final running = job;
     if (running != null && running.execution.called) {
       _abandonJob();
-      if (isNeeded) return _startJob(running.execution.priority);
+      if (isNeeded) {
+        return _startJob(running.execution.priority, DataCause.invalidated);
+      }
     }
     _settle();
     _publish();
@@ -362,10 +417,10 @@ final class _Entry<T> {
       _settle();
       throw const CacheMissFailure();
     }
-    client._emit(DataEventKind.cacheHit, query.label);
+    _emit(DataEventKind.cacheHit);
     if (mode == ReadMode.cacheAndNetwork ||
         mode == ReadMode.staleWhileRevalidate && !isFresh) {
-      ensureJob(RequestPriority.background);
+      ensureJob(RequestPriority.background, _causeOf(mode));
       job!.background = true;
     }
     _settle();
@@ -386,7 +441,7 @@ final class _Entry<T> {
       allowsFallback: allowsFallback,
     );
     waiters.add(waiter);
-    ensureJob(priority, supersede: supersede);
+    ensureJob(priority, _causeFor(priority, mode), supersede: supersede);
     return waiter;
   }
 
@@ -418,11 +473,27 @@ final class _Entry<T> {
     if (mode == ReadMode.networkFirst || mode == ReadMode.networkOnly) {
       watcher.hiddenUntil = confirmations;
     }
-    if (_needsRequest(mode)) ensureJob(RequestPriority.visible);
+    if (_needsRequest(mode)) {
+      ensureJob(RequestPriority.visible, _causeOf(mode));
+    }
     watchers.add(watcher);
     _settle();
     watcher.send(snapshot(), confirmations);
   }
+
+  DataCause _causeFor(RequestPriority priority, ReadMode mode) =>
+      priority == RequestPriority.prefetch
+      ? DataCause.prefetch
+      : _causeOf(mode);
+
+  /// Why a read or listener with [mode] needs a request now.
+  DataCause _causeOf(ReadMode mode) => switch (mode) {
+    _ when _freshness(policy) == Freshness.none => DataCause.missing,
+    ReadMode.networkFirst ||
+    ReadMode.networkOnly ||
+    ReadMode.cacheAndNetwork => DataCause.requested,
+    _ => invalidated ? DataCause.invalidated : DataCause.stale,
+  };
 
   bool _needsRequest(ReadMode mode) => switch (mode) {
     ReadMode.cacheOnly => false,
@@ -451,7 +522,7 @@ final class _Entry<T> {
         }
         decoded = Present(codec.decode(stored.data, stored.version));
       } on Object {
-        client._emit(DataEventKind.storageFailed, query.label);
+        _emit(DataEventKind.storageFailed);
         if (!identical(_restoring, token)) return;
         disk.remove(session.scope, KeySelection(query.key));
       }
@@ -480,7 +551,8 @@ final class _Entry<T> {
       // A time in the future means that the clock was changed, so the real age
       // is unknown.
       invalidated = invalidated || stored.invalidated || age.isNegative;
-      client._emit(DataEventKind.restored, query.label);
+      _source = 'disk';
+      _emit(DataEventKind.restored);
       _dropExpired();
     }
     _proceed();
@@ -504,7 +576,10 @@ final class _Entry<T> {
     );
     if (!identical(_restoring, token)) return;
     _restoring = null;
-    if (value is Present<T>) client._emit(DataEventKind.restored, query.label);
+    if (value is Present<T>) {
+      _source = 'records';
+      _emit(DataEventKind.restored);
+    }
     _proceed();
   }
 
@@ -551,7 +626,7 @@ final class _Entry<T> {
   }
 
   void _onOwnerError(Object error) {
-    client._emit(DataEventKind.storageFailed, query.label);
+    _emit(DataEventKind.storageFailed);
     if (_removed) return;
     failure = StorageFailure(cause: error);
     if (!isRestoring) _publish();
@@ -568,15 +643,16 @@ final class _Entry<T> {
             ..fromCache = true
             ..completer.complete(cached.value);
         } else {
-          ensureJob(waiter.priority);
+          ensureJob(waiter.priority, _causeFor(waiter.priority, waiter.mode));
         }
       } on CacheMissFailure catch (failure, stack) {
         waiters.remove(waiter);
         waiter.completer.completeError(failure, stack);
       }
     }
-    if (watchers.any((watcher) => _needsRequest(watcher.mode))) {
-      ensureJob(RequestPriority.visible);
+    final waiting = watchers.where((watcher) => _needsRequest(watcher.mode));
+    if (waiting.isNotEmpty) {
+      ensureJob(RequestPriority.visible, _causeOf(waiting.first.mode));
     }
     _settle();
     _publish();
@@ -584,21 +660,25 @@ final class _Entry<T> {
 
   /// Joins the running request, or starts one. While the value is read from
   /// disk this does nothing, because [_proceed] decides afterwards.
-  void ensureJob(RequestPriority priority, {bool supersede = false}) {
+  void ensureJob(
+    RequestPriority priority,
+    DataCause cause, {
+    bool supersede = false,
+  }) {
     if (isRestoring) return;
     final running = job;
     if (running != null) {
       if (!supersede || !running.execution.called) {
-        client._emit(DataEventKind.fetchJoined, query.label);
+        _emit(DataEventKind.fetchJoined, run: running.execution);
         running.execution.promote(priority);
         return;
       }
       _abandonJob();
     }
-    _startJob(priority);
+    _startJob(priority, cause);
   }
 
-  void _startJob(RequestPriority priority) {
+  void _startJob(RequestPriority priority, DataCause cause) {
     final started = _Job<T>();
     final source = query;
     final batch = source._batch;
@@ -623,17 +703,25 @@ final class _Entry<T> {
       onDone: (result) => _finish(started, () => _accept(started, result)),
       onFailed: (failure, stack) =>
           _finish(started, () => _reject(started, failure, stack)),
-      onRetry: () =>
-          client._emit(DataEventKind.fetchRetryScheduled, source.label),
-      onLate: () => client._emit(
+      onAttempt: (waited) => _emit(
+        DataEventKind.fetchSent,
+        run: started.execution,
+        duration: waited,
+      ),
+      onRetry: (failure) => _emit(
+        DataEventKind.fetchRetryScheduled,
+        run: started.execution,
+        reason: failure.reason,
+      ),
+      onLate: () => _emit(
         DataEventKind.lateResultDiscarded,
-        source.label,
-        _duration(started),
+        run: started.execution,
+        duration: _duration(started),
       ),
     );
     // Register before any asynchronous work, so other readers join this job.
     job = started;
-    client._emit(DataEventKind.fetchStarted, source.label);
+    _emit(DataEventKind.fetchStarted, run: started.execution, cause: cause);
     started.execution.start();
     _settle();
     _publish();
@@ -658,7 +746,7 @@ final class _Entry<T> {
         if (!execution.settled) await owner.save(session.scope, result.value);
       });
     } on Object catch (error) {
-      client._emit(DataEventKind.storageFailed, source.label);
+      _emit(DataEventKind.storageFailed);
       throw StorageFailure(cause: error);
     }
     if (execution.settled) return result;
@@ -737,10 +825,12 @@ final class _Entry<T> {
     _edits?.accept(finished.calledAt);
     editsChanged();
     _store();
-    client._emit(
+    _source = 'network';
+    _emit(
       DataEventKind.fetchSucceeded,
-      query.label,
-      _duration(finished),
+      run: finished.execution,
+      duration: _duration(finished),
+      reason: result is NotModified<T> ? 'notModified' : null,
     );
     final accepted = shown;
     final outdated = finished.outdatedAt;
@@ -762,7 +852,7 @@ final class _Entry<T> {
     if (outdated != null) {
       _isReconciling = false;
       if (isNeeded) {
-        _startJob(finished.execution.priority);
+        _startJob(finished.execution.priority, DataCause.invalidated);
         job!.isReplacement = true;
       }
       return;
@@ -771,7 +861,7 @@ final class _Entry<T> {
     // changing, the value stays stale instead of loading again and again.
     if (isUnsure && !_isReconciling && isNeeded) {
       _isReconciling = true;
-      _startJob(RequestPriority.background);
+      _startJob(RequestPriority.background, DataCause.recordsChanged);
     } else {
       _isReconciling = false;
     }
@@ -823,7 +913,12 @@ final class _Entry<T> {
         session.denied.add(query.key);
       }
     }
-    client._emit(DataEventKind.fetchFailed, query.label, _duration(finished));
+    _emit(
+      DataEventKind.fetchFailed,
+      run: finished.execution,
+      duration: _duration(finished),
+      reason: reason.reason,
+    );
     final canFallBack =
         reason is TransportFailure &&
         !info.mustRevalidate &&
@@ -871,6 +966,7 @@ final class _Entry<T> {
             (watchers.isEmpty
                 ? RequestPriority.normal
                 : RequestPriority.visible),
+        DataCause.invalidated,
       );
       job!.isReplacement = running != null;
     } else {
@@ -916,10 +1012,10 @@ final class _Entry<T> {
     job = null;
     abandoned.execution.cancel();
     shared?.loadEnded();
-    client._emit(
+    _emit(
       DataEventKind.fetchCancelled,
-      query.label,
-      _duration(abandoned),
+      run: abandoned.execution,
+      duration: _duration(abandoned),
     );
   }
 
@@ -944,7 +1040,7 @@ final class _Entry<T> {
   void _dropExpired() {
     if (value is Present<T> && _freshness(policy) == Freshness.none) {
       _drop();
-      client._emit(DataEventKind.expired, query.label);
+      _emit(DataEventKind.expired);
     }
   }
 
@@ -954,7 +1050,9 @@ final class _Entry<T> {
     if (_reconnectTimer != null || !_wantsReload) return;
     _reconnectTimer = client._schedule(delay, () {
       _reconnectTimer = null;
-      if (_wantsReload) _startJob(RequestPriority.background);
+      if (_wantsReload) {
+        _startJob(RequestPriority.background, DataCause.reconnected);
+      }
     });
   }
 
@@ -981,7 +1079,7 @@ final class _Entry<T> {
     final wait = (_lastFinished ??= now) + interval - now;
     _pollTimer = client._schedule(wait, () {
       _pollTimer = null;
-      if (job == null) _startJob(RequestPriority.background);
+      if (job == null) _startJob(RequestPriority.background, DataCause.poll);
     });
   }
 
@@ -1014,14 +1112,12 @@ final class _Entry<T> {
     }
     _unusedSince = client._clock.elapsed();
     if (policy.retentionTime == Duration.zero || !info.storable) {
-      _evict();
+      _evict('notKept');
       return;
     }
     inactive.add(this);
     _scheduleRetention();
-    while (inactive.length > client.config.maxInactiveQueries) {
-      inactive.first._evict();
-    }
+    client._limitInactive();
   }
 
   void _scheduleRetention() {
@@ -1041,7 +1137,7 @@ final class _Entry<T> {
     if (watchers.isNotEmpty) {
       // A watcher must not be left without data once the value expires.
       if (value is Absent<T> && job == null && isNeeded) {
-        _startJob(RequestPriority.visible);
+        _startJob(RequestPriority.visible, DataCause.expired);
       } else {
         _settle();
         _publish();
@@ -1053,14 +1149,14 @@ final class _Entry<T> {
     if (value is Absent<T>) {
       _remove();
     } else if (client._clock.elapsed() - since >= policy.retentionTime) {
-      _evict();
+      _evict('unused');
     } else {
       _scheduleRetention();
     }
   }
 
-  void _evict() {
-    client._emit(DataEventKind.evicted, query.label);
+  void _evict(String reason) {
+    _emit(DataEventKind.evicted, reason: reason);
     _remove();
   }
 

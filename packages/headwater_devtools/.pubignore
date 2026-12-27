@@ -1,0 +1,4 @@
+# The compiled DevTools extension is not in git, but it must be published.
+!extension/devtools/build/
+!extension/devtools/build/**
+*.symbols

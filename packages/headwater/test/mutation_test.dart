@@ -67,6 +67,7 @@ void main() {
     await settle();
     expect(h.observer.kinds, [
       DataEventKind.mutationStarted,
+      DataEventKind.mutationSent,
       DataEventKind.mutationConfirmed,
     ]);
   });

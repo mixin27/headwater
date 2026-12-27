@@ -2,8 +2,8 @@
 
 Maintainer document. Do not link to it from public text.
 
-**Now:** M6 is built and waits for review. **Next:** M7, after approval. Its first
-test: DevTools shows why a query was loaded, without any private data.
+**Now:** M7 is built and waits for review. **Next:** M8, after approval. Its first
+test: the Dart client and the Node.js SDK agree on every shared fixture.
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
@@ -14,13 +14,77 @@ test: DevTools shows why a query was loaded, without any private data.
 | M4 | Paging, normalized records, optimistic edits. Flutter preview | `headwater_entities` | Done locally. Not run on Android |
 | M5 | Live topics, gap recovery, bounded buffers. Live preview | `headwater_realtime` | Done locally. Not run on Android |
 | M6 | Outbox, commands, groups, conflicts, `examples/pos_register`. Offline preview | `headwater_sync` | Done locally. Not run on Android |
-| M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | |
+| M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | Done locally. Not run on Android |
 | M8 | Protocol v1, fixtures, Node.js SDK | server project | |
 | M9 | Dart server SDK, conformance runner | server package | |
 | M10 | Platform hardening, API audit, stable releases | | |
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
+
+## Evidence: M7, 2026-12-27
+
+Same machine and SDKs as below. Decisions:
+[ADR 9](adr/0009-diagnostics-and-adaptive-policies.md).
+
+| Requirement | Evidence |
+|---|---|
+| First test | `panel_test.dart` in `devtools_extension`: the reason for each load is on screen, private data is not |
+| T16 | `privacy_test.dart` in `headwater_devtools`: one secret in scope, keys, tags, groups, values, validators, errors, server codes, live events and write IDs. It is not in events, reports, DevTools answers or printed text. An observer that throws changes no result. `observer_test.dart` in `headwater_tracelens` for its snapshot |
+| No debug endpoint in production | `release_test.dart`: a compiled release build records nothing, and the method names are not in it |
+| Without Flutter | `DataReport.toText` and `toJsonText`, shown by the example of `headwater_devtools` |
+| DevTools | The example with `--watch`, opened in the real DevTools of Dart 3.14.4: requests, details and queries. A bar that was missing there was fixed later, and that is only checked by a widget test |
+| TraceLens | 1.0.0 through its public API. No hook is missing |
+| Adaptive policies | Two, off by default. Replayed in `bin/policies.dart` |
+| Scrolling | Profile builds on macOS, below |
+
+Reads of 1 KiB values, `bin/reads.dart` with `dart run`, 100,000 reads from
+memory and 5,000 from disk after a warm-up:
+
+| | Median | 95% within | 99% within |
+|---|---|---|---|
+| Memory | under 1 µs | 1 µs | 1 µs |
+| Memory, while recording | 1 µs | 1 µs | 3 µs |
+| SQLite file, in the system's file cache | 26 µs | 41 µs | 106 µs |
+
+With events, a read from memory costs 1.13 µs, and 1.23 µs while recording. 1,000
+readers cause one request. After 60,000 listeners nothing is left, and the
+process stays at 310 MB in each round. This takes seconds, not hours.
+
+Policies, `bin/policies.dart`, median of 5 seeds for reads from memory:
+
+| | Fixed | Adaptive |
+|---|---|---|
+| Popular products | 55.7% from memory | 58.6% |
+| Popular products and scrolling | 29.3% | 31.4% |
+| Popularity that changes | 54.5% | 55.7% |
+| 400 reads, server allows 10 a second | 770 refused, 200 failed, 19.4 s | 140 refused, 8 failed, 52.6 s |
+| 400 reads, no limit | 8.0 s | 8.0 s |
+
+The fixed limit ends early only because half of the reads give up. Without any
+refusal, 400 reads need 40 s.
+
+Scrolling in profile builds on macOS at 120 Hz, 8.33 ms for each frame:
+
+| | Frames | Too long | Build, 99% within | Draw, 99% within |
+|---|---|---|---|---|
+| `examples/market`, no trades | 2,484 | 0% | 1.13 ms | 0.87 ms |
+| `examples/market`, 1,000 trades/s | 2,473 | 0% | 1.27 ms | 0.76 ms |
+| `examples/feed`, pages load and are saved | 4,877 | 0% | 1.33 ms | 0.91 ms |
+
+- `dart run tool/check.dart`: all 34 steps pass, in about 95 seconds.
+- 47 bugs planted in scratch copies. All are caught, 6 of them only after new or
+  stricter tests. Two others could not be built as meant, because a `QueryKey`
+  does not give out its content. They leak the user instead.
+- Bugs found and fixed: a poll that seemed to belong to a request that had ended
+  long ago, a prefetch that looked like a normal read when the disk was checked
+  first, and bars without a height in DevTools.
+- `FakeClock` now runs timers in the zone that created them, like real ones. It
+  hid the first of these bugs.
+- `dart pub publish --dry-run` on copies without `publish_to`: 0 warnings for the
+  two new packages and for `headwater_core`, `headwater` and `headwater_flutter`.
+  `headwater_devtools` is 13 MB with the compiled extension. The code in the new
+  README parts was compiled.
 
 ## Evidence: M6, 2026-12-27
 
@@ -224,10 +288,11 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
 - Clients or isolates that share one store are not coordinated.
 - The Dio adapter has not run in a browser. Only its failure mapping is tested in
   Node.js.
-- Paging has not been measured in a profile build either.
 - Events are applied on the isolate of the app. ADR 7 has the numbers.
 - Live topics have not run in a browser, against a real backend, or for hours.
-- Scrolling with live data has not been measured in a profile build.
+- Profile builds were measured on a fast computer only, not on a phone.
+- The compiled DevTools extension is not in git. Build it before publishing.
+- The DevTools extension has not been opened from a Flutter app or an IDE.
 - Offline writes have not run against a real backend, in a browser or in a
   background task. Two engines on one file are tested only in one
   process and with two connections.

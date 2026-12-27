@@ -22,6 +22,7 @@ final flutter = () {
 
 /// Apps with their own dependencies, outside the workspace.
 const apps = [
+  'devtools_extension',
   'examples/feed',
   'examples/market',
   'examples/offline_catalog',
@@ -174,6 +175,7 @@ dependencies:
   drift: ^2.34.0
   headwater: ${package('headwater')}
   headwater_dio: ${package('headwater_dio')}
+  headwater_devtools: ${package('headwater_devtools')}
   headwater_drift: ${package('headwater_drift')}
   headwater_entities: ${package('headwater_entities')}
   headwater_realtime: ${package('headwater_realtime')}
@@ -188,12 +190,14 @@ dependency_overrides:
 import 'package:dio/dio.dart';
 import 'package:headwater/headwater.dart';
 import 'package:headwater_dio/headwater_dio.dart';
+import 'package:headwater_devtools/headwater_devtools.dart';
 import 'package:headwater_drift/headwater_drift.dart';
 import 'package:headwater_entities/headwater_entities.dart';
 import 'package:headwater_realtime/headwater_realtime.dart';
 import 'package:headwater_sync/headwater_sync.dart';
 
 void main() => print([
+  connectDevTools,
   DataClient(config: ClientConfig(entities: EntityStore())),
   Dio().fetchQuery<int>,
   DriftCacheStore.new,

@@ -15,6 +15,9 @@ enum DataEventKind {
   /// A request was needed. It may still wait for its turn.
   fetchStarted,
 
+  /// The function of a request was called. It has its place in the queue.
+  fetchSent,
+
   /// A request failed and will be tried again.
   fetchRetryScheduled,
 
@@ -41,6 +44,9 @@ enum DataEventKind {
 
   /// A write was accepted for sending.
   mutationStarted,
+
+  /// The function of a write was called. It has its place in the queue.
+  mutationSent,
 
   /// A write failed and will be sent again.
   mutationRetryScheduled,
@@ -99,6 +105,42 @@ enum DataEventKind {
   /// The server no longer knew how far changes were read, so everything is read
   /// again.
   syncRebuildStarted,
+
+  /// The client changed how many requests of a group it sends at once.
+  limitChanged,
+}
+
+/// Why a request was needed.
+enum DataCause {
+  /// There was no value.
+  missing,
+
+  /// The value was old.
+  stale,
+
+  /// The value was marked as out of date.
+  invalidated,
+
+  /// The value reached its maximum age while someone watched it.
+  expired,
+
+  /// A read asked for the current value.
+  requested,
+
+  /// The query never uses cached values.
+  uncached,
+
+  /// It was loaded ahead of time.
+  prefetch,
+
+  /// It was time to load a polled query again.
+  poll,
+
+  /// The app returned or the connection came back.
+  reconnected,
+
+  /// A shared record changed while the value was loading.
+  recordsChanged,
 }
 
 /// A diagnostic event. It never holds keys, scopes, values or error text.
@@ -110,6 +152,13 @@ final class DataEvent {
     required this.timestamp,
     this.label,
     this.duration,
+    this.trace,
+    this.parent,
+    this.query,
+    this.cause,
+    this.attempt,
+    this.reason,
+    this.count,
   });
 
   /// What happened.
@@ -121,12 +170,50 @@ final class DataEvent {
   /// The query's label, if it has one.
   final String? label;
 
-  /// How long the request ran, for events that end one.
+  /// How long the request ran, for events that end one. For events that send
+  /// one, how long it waited for its turn.
   final Duration? duration;
 
+  /// Connects the events of one request or write. It is a number that means
+  /// nothing outside of this client, and the server never receives it.
+  final int? trace;
+
+  /// The [trace] of the request that needed this one.
+  final int? parent;
+
+  /// Tells queries apart, also those with the same label. It is a number that
+  /// means nothing outside of this client.
+  final int? query;
+
+  /// Why a request was started.
+  final DataCause? cause;
+
+  /// Which try this was, starting with 1.
+  final int? attempt;
+
+  /// A fixed word for why something failed or ended, such as `timeout`. It never
+  /// comes from a server.
+  final String? reason;
+
+  /// A number that belongs to the event, such as a new limit.
+  final int? count;
+
   @override
-  String toString() =>
-      'DataEvent(${kind.name}${label == null ? '' : ', $label'})';
+  String toString() {
+    final details = [
+      kind.name,
+      ?label,
+      if (query != null) 'query $query',
+      if (trace != null) 'trace $trace',
+      if (parent != null) 'parent $parent',
+      ?cause?.name,
+      if (attempt != null) 'attempt $attempt',
+      ?reason,
+      if (count != null) 'count $count',
+      if (duration != null) '${duration!.inMicroseconds / 1000} ms',
+    ];
+    return 'DataEvent(${details.join(', ')})';
+  }
 }
 
 /// Receives diagnostic events.

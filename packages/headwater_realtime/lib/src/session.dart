@@ -913,7 +913,7 @@ final class _Session<S, E> {
     _onLoadFailed(failure);
   }
 
-  void _emit(DataEventKind kind) => hub._link.emit(kind, topic.label);
+  void _emit(DataEventKind kind) => hub._link.emit(kind, label: topic.label);
 
   LiveStats _readStats() => LiveStats._(
     status: _status,

@@ -30,6 +30,25 @@ of them, and `--help` for the list. The `web` suite needs Node.js.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for titles,
   such as `fix(headwater): keep waiting reads after invalidate`.
 
+## The DevTools extension
+
+The app in `devtools_extension` becomes a part of `headwater_devtools`. Its
+compiled form is not in git. Build it to see your changes in DevTools, and before
+you publish the package:
+
+```bash
+cd devtools_extension
+dart run devtools_extensions build_and_copy --source=. --dest=../packages/headwater_devtools/extension/devtools
+```
+
+Then look at a program that goes on until you stop it. It prints the address of
+DevTools:
+
+```bash
+cd packages/headwater_devtools
+dart run --observe example/headwater_devtools_example.dart --watch
+```
+
 ## Ground rules
 
 1. **Data safety first.** Late results must never replace newer data, and one

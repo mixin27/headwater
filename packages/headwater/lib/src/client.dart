@@ -9,6 +9,7 @@ part 'edit.dart';
 part 'entry.dart';
 part 'execution.dart';
 part 'extension.dart';
+part 'inspect.dart';
 part 'mutation.dart';
 part 'pages.dart';
 part 'query.dart';
@@ -21,11 +22,13 @@ final class ClientConfig {
   const ClientConfig({
     this.defaultPolicy = const QueryPolicy(),
     this.maxInactiveQueries = 256,
+    this.eviction = EvictionPolicy.leastRecent,
     this.clock,
     this.observers = const [],
     this.maxConcurrentReads = 6,
     this.maxReadsPerGroup = 4,
     this.maxBackgroundReads = 2,
+    this.adaptsToServer = false,
     this.maxConcurrentMutations = 4,
     this.maxWaiting = 256,
     this.cancelGrace = const Duration(seconds: 2),
@@ -39,9 +42,11 @@ final class ClientConfig {
   /// The policy for queries that do not set one.
   final QueryPolicy defaultPolicy;
 
-  /// How many unused values stay in memory. The least recently used value is
-  /// removed first.
+  /// How many unused values stay in memory. See [eviction].
   final int maxInactiveQueries;
+
+  /// Which unused value is removed first when there are too many.
+  final EvictionPolicy eviction;
 
   /// The source of time. `null` uses a [SystemClock].
   final Clock? clock;
@@ -57,6 +62,15 @@ final class ClientConfig {
 
   /// How many of the running reads may be prefetches or background refreshes.
   final int maxBackgroundReads;
+
+  /// Whether to send fewer reads at once while the server says that there are
+  /// too many.
+  ///
+  /// After a 429 or 503 response, the [DataQuery.group] of the request gets half
+  /// as many places, and nothing is sent for it while the server asked to wait,
+  /// for up to 30 seconds. Each success raises the limit again, up to
+  /// [maxReadsPerGroup]. Use one group for each server.
+  final bool adaptsToServer;
 
   /// How many writes are sent at once.
   final int maxConcurrentMutations;
@@ -117,6 +131,19 @@ final class ClientConfig {
       );
     }
   }
+}
+
+/// Which unused value a client removes first.
+enum EvictionPolicy {
+  /// The one that was not used for the longest time.
+  leastRecent,
+
+  /// One that was rarely used, among those that were not used for long.
+  ///
+  /// Values that are opened again and again stay, even if someone scrolls
+  /// through many others meanwhile. It removes more useful values than
+  /// [leastRecent] if what is popular changes often.
+  leastUsed,
 }
 
 /// What a client is holding right now.
@@ -233,6 +260,8 @@ final class DataClient {
     perGroup: config.maxReadsPerGroup,
     background: config.maxBackgroundReads,
     maxWaiting: config.maxWaiting,
+    adapts: config.adaptsToServer,
+    onLimit: (limit) => _emit(DataEventKind.limitChanged, null, count: limit),
   );
   late final _Pool _writes = _Pool(
     _clock,
@@ -252,6 +281,10 @@ final class DataClient {
 
   /// Counts requests and answered writes, to tell which came first.
   int _now = 0;
+
+  /// Number requests and entries in diagnostics.
+  int _traces = 0;
+  int _entryIds = 0;
   Future<void>? _closing;
 
   /// The scope that reads currently use.
@@ -286,6 +319,42 @@ final class DataClient {
       reads: reads,
       mutations: mutations,
     );
+  }
+
+  /// Describes everything the client holds, for tools that show it.
+  ///
+  /// It includes the parts that are connected to this client, such as live
+  /// topics. It never holds keys, scopes or values.
+  Future<List<Inspection>> inspect() => _inspect(this);
+
+  /// Removes all unused values from memory, because the device needs it.
+  ///
+  /// Values that someone watches or waits for stay. Removed ones load again
+  /// from the store or the network when they are needed.
+  void releaseMemory() {
+    for (final entry in _inactive.toList()) {
+      entry._evict('memory');
+    }
+  }
+
+  void _limitInactive() {
+    var spared = 0;
+    while (_inactive.length > config.maxInactiveQueries) {
+      final oldest = _inactive.first;
+      // Popular values get another round, with half of their count. The limit
+      // keeps this quick.
+      if (config.eviction == EvictionPolicy.leastUsed &&
+          oldest.uses > 1 &&
+          spared < 16) {
+        spared++;
+        oldest.uses ~/= 2;
+        _inactive
+          ..remove(oldest)
+          ..add(oldest);
+        continue;
+      }
+      oldest._evict('full');
+    }
   }
 
   /// Returns the value of [query].
@@ -933,7 +1002,9 @@ final class DataClient {
   /// Removes an unused value from memory. A copy on disk stays.
   void _forget(QueryKey key) {
     final entry = _session.entries[key];
-    if (entry != null && _inactive.contains(entry)) entry._evict();
+    if (entry != null && _inactive.contains(entry)) {
+      entry._evict('notKept');
+    }
   }
 
   void _pumpAll() {
@@ -979,8 +1050,12 @@ final class DataClient {
       );
     }
     final existing = _session.entries[query.key];
-    if (existing != null) return _typed(existing, query)..use(query);
-    final entry = _Entry<T>(this, _session, query);
+    if (existing != null) {
+      final entry = _typed(existing, query)..use(query);
+      if (entry.uses < 16) entry.uses++;
+      return entry;
+    }
+    final entry = _Entry<T>(this, _session, query)..uses = 1;
     _session.entries[query.key] = entry;
     entry.restore();
     return entry;
@@ -1003,13 +1078,30 @@ final class DataClient {
     ];
   }
 
-  void _emit(DataEventKind kind, String? label, [Duration? duration]) {
+  void _emit(
+    DataEventKind kind,
+    String? label, {
+    _Execution<Object?>? run,
+    int? query,
+    int? trace,
+    DataCause? cause,
+    Duration? duration,
+    String? reason,
+    int? count,
+  }) {
     if (_observers.isEmpty) return;
     final event = DataEvent(
       kind: kind,
       timestamp: _clock.elapsed(),
       label: label,
       duration: duration,
+      trace: run?.trace ?? trace,
+      parent: run?.parent,
+      query: query,
+      cause: cause,
+      attempt: run == null || run.attempt == 0 ? null : run.attempt,
+      reason: reason,
+      count: count,
     );
     // Deliver later, so an observer cannot interrupt a state change.
     scheduleMicrotask(() {

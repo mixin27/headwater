@@ -17,7 +17,7 @@ part 'topic.dart';
 /// final live = LiveHub(client);
 /// live.watch(prices).listen((state) => show(state.valueOrNull));
 /// ```
-final class LiveHub implements ClientExtension {
+final class LiveHub implements ClientExtension, Inspectable {
   /// Creates a hub for [client].
   ///
   /// [maxEvents] and [maxBytes] limit what all topics together may have
@@ -128,6 +128,33 @@ final class LiveHub implements ClientExtension {
       largest._relieve();
     }
   }
+
+  @override
+  Inspection inspect() => Inspection(
+    'live',
+    facts: {'topics': _sessions.length, 'waitingEvents': waitingEvents},
+    items: [
+      for (final session in _sessions.values)
+        if (session._readStats() case final stats)
+          {
+            'label': ?session.topic.label,
+            'status': stats.status.name,
+            'listeners': stats.listeners,
+            'received': stats.received,
+            'applied': stats.applied,
+            'replaced': stats.replaced,
+            'duplicates': stats.duplicates,
+            'gaps': stats.gaps,
+            'loads': stats.loads,
+            'overflows': stats.overflows,
+            'shown': stats.published,
+            'waiting': stats.waitingEvents,
+            'mostWaiting': stats.maxWaitingEvents,
+            'longestDelayMs': stats.maxDelay.inMilliseconds,
+            'lastRecoveryMs': ?stats.lastRecovery?.inMilliseconds,
+          },
+    ],
+  );
 
   @override
   @internal
