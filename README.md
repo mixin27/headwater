@@ -47,6 +47,8 @@ client.watch(products).listen(render);
 | [headwater_realtime](packages/headwater_realtime) | Live updates over WebSocket, server-sent events or polling |
 | [headwater_sync](packages/headwater_sync) | Writing without a connection, and settling conflicts |
 | [headwater_protocol](packages/headwater_protocol) | Sending offline writes to a server with a ready-made protocol |
+| [headwater_server](packages/headwater_server) | Receiving offline writes in a Dart server |
+| [headwater_conformance](packages/headwater_conformance) | Testing a server in any language |
 | [headwater_drift](packages/headwater_drift) | Saving data on disk with Drift |
 | [headwater_dio](packages/headwater_dio) | HTTP with Dio, including cache headers and precise failures |
 | [headwater_devtools](packages/headwater_devtools) | Seeing in DevTools, or in a log, what the client does |
@@ -56,9 +58,11 @@ client.watch(products).listen(render);
 
 All except `headwater_flutter` are pure Dart and work without Flutter.
 
-Any backend works. If you want a ready-made one for offline writes, there is
-[headwater-server](server/node) for Node.js and PostgreSQL. It follows an open
-[protocol](protocol/v1) that you can implement in another language.
+Any backend works. If you want a ready-made one for offline writes, there are two
+for PostgreSQL: [headwater_server](packages/headwater_server) for Dart and
+[headwater-server](server/node) for Node.js. They follow an open
+[protocol](protocol/v1) that you can
+[implement in another language](protocol/v1/IMPLEMENTING.md).
 
 ## Try it
 

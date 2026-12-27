@@ -1,5 +1,5 @@
 tags:
-  # Starts the server of `server/node`, which needs Node.js 22.18 or later.
-  node:
+  # Starts the servers for Node.js and for Dart. Needs Node.js 22.18 or later.
+  servers:
     skip: "Run it with: dart run tool/check.dart --suite protocol"
     timeout: 60s

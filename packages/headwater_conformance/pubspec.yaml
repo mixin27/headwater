@@ -1,0 +1,32 @@
+name: headwater_conformance
+description: >-
+  Tests whether a server follows the headwater sync protocol, in whatever
+  language it is written. Repeats writes, stops the server and compares answers.
+version: 0.1.0-dev.1
+publish_to: none
+repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_conformance
+issue_tracker: https://github.com/mixin27/headwater/issues
+topics:
+  - offline
+  - sync
+  - testing
+
+resolution: workspace
+
+environment:
+  sdk: ^3.10.0
+
+platforms:
+  linux:
+  macos:
+  windows:
+
+executables:
+  headwater_conformance:
+
+dependencies:
+  args: ^2.5.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

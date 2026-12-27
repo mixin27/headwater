@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -54,7 +55,10 @@ final suites = <String, Map<String, Step>>{
   },
   'web': {
     for (final dir in testDirectories().where(
-      (d) => d.contains('packages') && !usesFlutter(d),
+      (d) =>
+          d.contains('packages') &&
+          !usesFlutter(d) &&
+          !vmPackages.contains(p.basename(d)),
     ))
       'web ${p.basename(dir)}': () => run(['test', '-p', 'node'], dir),
   },
@@ -66,8 +70,30 @@ final suites = <String, Map<String, Step>>{
       'test',
       '--run-skipped',
       '--tags',
-      'node',
+      'servers',
     ], p.join(root.path, 'packages', 'headwater_protocol')),
+    'protocol shared database': () => run([
+      'test',
+      '--run-skipped',
+      '--tags',
+      'node',
+    ], p.join(root.path, 'packages', 'headwater_server')),
+    'protocol conformance Node.js': () => conformance((_) => 'node', [
+      p.join(_server, 'test', 'support', 'shop_server.ts'),
+    ]),
+    'protocol conformance Dart': () => conformance((work) async {
+      final program = p.join(work, 'shop_server.exe');
+      final package = p.join(root.path, 'packages', 'headwater_server');
+      final source = p.join(package, 'test', 'support', 'shop_server.dart');
+      final problem = await run([
+        'compile',
+        'exe',
+        source,
+        '--output',
+        program,
+      ]);
+      return problem == null ? program : throw StateError(problem);
+    }, const []),
     'protocol package': serverPackage,
   },
   'apps': {
@@ -119,10 +145,9 @@ Future<void> main(List<String> arguments) async {
     }
   }
 
-  if (!Platform.environment.containsKey('HEADWATER_TEST_DATABASE') &&
-      waiting.any((step) => step.key.startsWith('protocol'))) {
+  if (!hasDatabase && waiting.any((step) => step.key.startsWith('protocol'))) {
     stdout.writeln(
-      'NOT RUN: tests with PostgreSQL, because HEADWATER_TEST_DATABASE is not '
+      'NOT RUN: tests with PostgreSQL, and those that kill a server, because HEADWATER_TEST_DATABASE is not '
       'set. See CONTRIBUTING.md.',
     );
   }
@@ -157,6 +182,51 @@ final Future<String?> _npmReady = () async {
 
 Future<String?> npm(List<String> arguments) async =>
     await _npmReady ?? await run(arguments, _server, 'npm');
+
+/// Tests a server from outside. It is killed, so it needs a database.
+Future<String?> conformance(
+  FutureOr<String> Function(String work) build,
+  List<String> arguments,
+) async {
+  if (!hasDatabase) return null;
+  final work = Directory.systemTemp.createTempSync('headwater_conformance');
+  try {
+    final program = await build(work.path);
+    final socket = await ServerSocket.bind('127.0.0.1', 0);
+    final port = socket.port;
+    await socket.close();
+    final name = 'headwater_check_$port';
+    final problem = await run([
+      'run',
+      'headwater_conformance',
+      '--slow',
+      '--url',
+      'http://127.0.0.1:$port/sync',
+      '--',
+      program,
+      ...arguments,
+      name,
+      '$port',
+    ]);
+    // It was killed, so it left its database.
+    final server = await Process.start(program, [...arguments, name, '$port']);
+    try {
+      await server.stdout.first;
+      final client = HttpClient();
+      final request = await client.post('127.0.0.1', port, '/control');
+      request.write('{"do":"close"}');
+      await (await request.close()).drain<void>();
+      client.close();
+    } finally {
+      server.kill(ProcessSignal.sigkill);
+    }
+    return problem;
+  } finally {
+    work.deleteSync(recursive: true);
+  }
+}
+
+final hasDatabase = Platform.environment.containsKey('HEADWATER_TEST_DATABASE');
 
 /// Builds the server package and loads it as an app would.
 Future<String?> serverPackage() async =>
@@ -241,6 +311,7 @@ dependencies:
   headwater_entities: ${package('headwater_entities')}
   headwater_protocol: ${package('headwater_protocol')}
   headwater_realtime: ${package('headwater_realtime')}
+  headwater_server: ${package('headwater_server')}
   headwater_sync: ${package('headwater_sync')}
 dependency_overrides:
   headwater: ${package('headwater')}

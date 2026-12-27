@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { JsonObject } from '../src/index.ts';
 import { MemoryStore } from '../src/memory.ts';
 import type { SyncStore } from '../src/store.ts';
-import { databaseUrl, openSchema } from './support/postgres.ts';
+import { databaseUrl, openDatabase } from './support/postgres.ts';
 import type { Page } from './support/requests.ts';
 import { product, pull, pullAll, push, sell } from './support/requests.ts';
 import { Shop } from './support/shop.ts';
@@ -104,7 +104,7 @@ test('devices end up with the data of the server, in memory', async () => {
 describe('PostgreSQL', { concurrency: 4, skip: !databaseUrl }, () => {
   for (const part of [0, 1, 2, 3]) {
     test(`devices end up with the data of the server, part ${part}`, async () => {
-      const database = await openSchema();
+      const database = await openDatabase();
       try {
         for (const seed of seeds.slice(part * 10, part * 10 + 10)) {
           await database.pool.query(

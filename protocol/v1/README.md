@@ -7,6 +7,8 @@ it can be implemented in any language.
 - [schema.json](schema.json) describes every message.
 - [fixtures](fixtures) holds conversations between a client and a server. An
   implementation that follows all of them is compatible.
+- [IMPLEMENTING.md](IMPLEMENTING.md) helps you to write a server, and to test it
+  with a command.
 
 The words MUST and SHOULD have the meaning of RFC 2119.
 

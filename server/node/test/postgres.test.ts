@@ -4,14 +4,14 @@ import type pg from 'pg';
 import type { Session } from '../src/index.ts';
 import { SyncServer } from '../src/index.ts';
 import { PostgresStore } from '../src/postgres.ts';
-import { databaseUrl, openSchema } from './support/postgres.ts';
+import { databaseUrl, openDatabase } from './support/postgres.ts';
 import { product, pull, pullAll, push, sell } from './support/requests.ts';
 import type { Page } from './support/requests.ts';
 import { Shop } from './support/shop.ts';
 
 describe('PostgreSQL', { skip: !databaseUrl }, () => {
-  let database: Awaited<ReturnType<typeof openSchema>>;
-  before(async () => void (database = await openSchema()));
+  let database: Awaited<ReturnType<typeof openDatabase>>;
+  before(async () => void (database = await openDatabase()));
   after(() => database.close());
 
   /** Users of their own, so that the tests do not see each other's records. */
@@ -160,8 +160,37 @@ describe('PostgreSQL', { skip: !databaseUrl }, () => {
     });
   }
 
+  test('a server of PostgreSQL that ends during the commit is not guessed', async () => {
+    // The commit waits for this lock, so that the connection can be ended then.
+    await database.pool.query(`
+      CREATE TABLE slow (id int);
+      CREATE FUNCTION wait() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN PERFORM pg_advisory_xact_lock(7); RETURN NULL; END $$;
+      CREATE CONSTRAINT TRIGGER slow AFTER INSERT ON slow
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION wait();`);
+    const holder = await database.pool.connect();
+    try {
+      await holder.query('SELECT pg_advisory_lock(7)');
+      let pid = 0;
+      const { sync } = openNotes('ended', async (_, db) => {
+        await db.query('INSERT INTO slow VALUES (1)');
+        ({ pid } = (await db.query('SELECT pg_backend_pid() AS pid')).rows[0]);
+      });
+      const pushed = push(sync, [note('1')]);
+      const isWaiting = async () =>
+        (await holder.query("SELECT 1 FROM pg_locks WHERE pid = $1 AND locktype = 'advisory' AND NOT granted", [pid]))
+          .rows.length > 0;
+      while (!(await isWaiting()));
+      await holder.query('SELECT pg_terminate_backend($1)', [pid]);
+      assert.deepEqual(await pushed, [{ id: '1', status: 'unknown' }]);
+    } finally {
+      await holder.query('SELECT pg_advisory_unlock(7)');
+      holder.release();
+    }
+  });
+
   test('a hint reaches a device on another server, also after a lost connection', async () => {
-    const pools = [database.connect(database.schema), database.connect()] as const;
+    const pools = [database.connect(database.name), database.connect()] as const;
     // Other tests use the same database, so this needs a partition of its own.
     const [one, two] = pools.map((pool) =>
       openNotes('hints', async () => {}, new PostgresStore<pg.PoolClient>(pool)),
@@ -178,7 +207,7 @@ describe('PostgreSQL', { skip: !databaseUrl }, () => {
       const { rows } = await pools[0].query(
         `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
          WHERE query = 'LISTEN headwater' AND application_name = $1`,
-        [database.schema],
+        [database.name],
       );
       assert.equal(rows.length, 1);
       // Something may have changed before it listens again, so a hint comes.

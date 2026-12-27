@@ -7,24 +7,32 @@ import type { Change } from './shop.ts';
 import { Shop } from './shop.ts';
 
 /**
- * The shop of the fixtures as a program, for tests of clients.
+ * The shop of the fixtures as a program, for tests from outside.
  *
- * It prints its port. `POST /control` with an action of the fixtures as JSON
- * changes something on the server. `{"do": "disturb", "lose": 0.2, "drop": 0.2}`
- * loses that share of the requests before, and of the answers after they had an
- * effect. With HEADWATER_TEST_DATABASE and a name of a schema as an argument, it
+ * It prints its port. `POST /control` takes the actions that
+ * `headwater_conformance` needs, see protocol/v1/IMPLEMENTING.md. There is also
+ * `{"do": "disturb", "lose": 0.2, "drop": 0.2}`, which loses that share of the
+ * answers after they had an effect, and of the requests before.
+ *
+ * With HEADWATER_TEST_DATABASE and the name of a database as an argument, it
  * saves in PostgreSQL, else in memory.
  */
 let store: SyncStore<unknown> = new MemoryStore();
 let close = async () => {};
-const [schema, wantedPort = '0'] = process.argv.slice(2);
-if (schema) {
-  const { openSchema } = await import('./postgres.ts');
-  const database = await openSchema(schema);
+let empty = async () => void (store = new MemoryStore());
+const [name, wantedPort = '0'] = process.argv.slice(2);
+if (name) {
+  const { openDatabase } = await import('./postgres.ts');
+  const database = await openDatabase(name);
   store = database.store;
   close = database.close;
+  empty = async () => {
+    await database.pool.query(
+      'TRUNCATE headwater_partitions, headwater_records, headwater_changes, headwater_receipts',
+    );
+  };
 }
-const shop = new Shop(store);
+let shop = new Shop(store);
 let lose = 0;
 let drop = 0;
 let streams = 0;
@@ -35,7 +43,11 @@ const server = createServer(async (request, response) => {
     for await (const part of request.setEncoding('utf8')) text += part;
     const action = JSON.parse(text);
     if (action.do === 'disturb') ({ lose = 0, drop = 0 } = action);
-    else if (action.do === 'close') await close();
+    else if (action.do === 'reset') {
+      await shop.sync.close();
+      await empty();
+      shop = new Shop(store);
+    } else if (action.do === 'close') await close();
     else if (action.do === 'streams') return void response.end(`${streams}`);
     else await shop.do(action as Change);
     return void response.end('done');

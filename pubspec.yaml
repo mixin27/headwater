@@ -7,6 +7,7 @@ environment:
 
 workspace:
   - packages/headwater_core
+  - packages/headwater_conformance
   - packages/headwater
   - packages/headwater_devtools
   - packages/headwater_dio
@@ -15,6 +16,7 @@ workspace:
   - packages/headwater_flutter
   - packages/headwater_protocol
   - packages/headwater_realtime
+  - packages/headwater_server
   - packages/headwater_sync
   - packages/headwater_testing
   - packages/headwater_tracelens

@@ -135,6 +135,9 @@ if that is too much.
   changes with `LISTEN`, for which each one keeps a connection. A pooler that
   shares connections between transactions, such as PgBouncer in that mode, does
   not pass this on.
+- The tables are the same as those of
+  [headwater_server](https://github.com/mixin27/headwater/tree/main/packages/headwater_server)
+  for Dart. Both can work on one database, also at the same time.
 - Allow long responses for `/sync/v1/subscribe` in your proxy, and limit how many
   requests a user can make there.
 - After you restore a backup, call `store.resetAfterRestore()` before devices

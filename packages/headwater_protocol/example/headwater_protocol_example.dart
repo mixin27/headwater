@@ -4,9 +4,10 @@ import 'package:headwater_protocol/headwater_protocol.dart';
 import 'package:headwater_sync/headwater_sync.dart';
 import 'package:headwater_testing/headwater_testing.dart';
 
-/// Sells tea in the example shop of the Node.js server.
+/// Sells tea in the example shop of a server.
 ///
-/// Start that server first, with `npm run example` in `server/node`.
+/// Start the server first: `dart run example/shop.dart` in
+/// `packages/headwater_server`, or `npm run example` in `server/node`.
 Future<void> main() async {
   final products = SyncCollection<Map<String, Object?>>(
     name: 'products',

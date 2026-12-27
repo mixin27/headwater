@@ -24,8 +24,8 @@ This runs every check CI runs on the current SDK. Use `--suite <name>` for one
 of them, and `--help` for the list. The `web` and `protocol` suites need Node.js
 22.18 or later.
 
-The tests of the server with PostgreSQL run only if you name a database. Each one
-uses a schema of its own and removes it. This starts a database for them:
+The tests of the server with PostgreSQL run only if you name a server. Each one
+uses a database of its own and removes it. This starts a database for them:
 
 ```bash
 docker run --rm --detach --publish 127.0.0.1:5433:5432 --env POSTGRES_PASSWORD=test postgres:18-alpine
@@ -44,13 +44,17 @@ HEADWATER_TEST_DATABASE=postgres://postgres:test@127.0.0.1:5433/postgres dart ru
 
 ## The protocol and the server
 
-`protocol/v1` describes how devices and a server talk. `server/node` is the
-server, and `headwater_protocol` the client. Both are tested with the fixtures in
-`protocol/v1/fixtures`.
+`protocol/v1` describes how devices and a server talk. `server/node` and
+`headwater_server` are the servers, and `headwater_protocol` the client. All are
+tested with the fixtures in `protocol/v1/fixtures`. `headwater_conformance` tests
+the servers from outside, as it does with a server in any language.
 
 - Version 1 does not change in a way that breaks an old device or server. New
   fields must be optional. Anything else needs a new version.
-- To change the behavior, change the fixture first, and see both sides fail.
+- To change the behavior, change the fixture first, and see all sides fail. Then run
+  `dart run tool/fixtures.dart`, which copies them into `headwater_conformance`.
+- Both servers use the same tables. Change them together, also the way they compute
+  a digest or a cursor.
 
 ## The DevTools extension
 

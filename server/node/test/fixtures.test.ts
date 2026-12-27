@@ -7,7 +7,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { nodeHandler } from '../src/index.ts';
 import { MemoryStore } from '../src/memory.ts';
 import type { SyncStore } from '../src/store.ts';
-import { databaseUrl, openSchema } from './support/postgres.ts';
+import { databaseUrl, openDatabase } from './support/postgres.ts';
 import type { Change } from './support/shop.ts';
 import { Shop } from './support/shop.ts';
 import { EventReader } from './support/events.ts';
@@ -160,7 +160,7 @@ describe('fixtures in memory', { concurrency: true }, () => {
 describe('fixtures in PostgreSQL', { concurrency: 4, skip: !databaseUrl }, () => {
   for (const { name, seed, steps } of fixtures) {
     test(name, async () => {
-      const database = await openSchema();
+      const database = await openDatabase();
       try {
         await follow(steps, seed, database.store);
       } finally {

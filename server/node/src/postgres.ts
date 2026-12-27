@@ -325,7 +325,7 @@ export class PostgresStore<C extends PostgresClient> implements SyncStore<C> {
       try {
         ({ command } = await client.query('COMMIT'));
       } catch (error) {
-        // An error with a code is PostgreSQL's own answer: nothing was saved.
+        // This is PostgreSQL's own answer: nothing was saved.
         if (isDatabaseError(error)) throw error;
         problem = error as Error;
         throw new UnknownOutcome(error);
@@ -454,6 +454,10 @@ export class PostgresStore<C extends PostgresClient> implements SyncStore<C> {
   }
 }
 
+/**
+ * Whether PostgreSQL refused a statement. FATAL means a lost connection, too. If
+ * it speaks another language, the outcome counts as unknown, which is safe.
+ */
 function isDatabaseError(error: unknown): boolean {
-  return error instanceof Error && 'severity' in error && 'code' in error;
+  return error instanceof Error && 'severity' in error && error.severity === 'ERROR';
 }

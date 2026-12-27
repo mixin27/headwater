@@ -8,6 +8,7 @@ import 'package:yaml/yaml.dart';
 const allowedDependencies = <String, Set<String>>{
   'headwater_core': {},
   'headwater': {'headwater_core'},
+  'headwater_conformance': {},
   'headwater_devtools': {'headwater'},
   'headwater_dio': {'headwater_core'},
   'headwater_drift': {'headwater_core'},
@@ -20,6 +21,7 @@ const allowedDependencies = <String, Set<String>>{
     'headwater_sync',
   },
   'headwater_realtime': {'headwater'},
+  'headwater_server': {},
   'headwater_sync': {'headwater'},
   'headwater_testing': {'headwater_core'},
   'headwater_tracelens': {'headwater_core'},
@@ -28,10 +30,16 @@ const allowedDependencies = <String, Set<String>>{
 /// Packages that may use Flutter.
 const flutterPackages = {'headwater_flutter'};
 
+/// Packages that only run on a server or a computer of a developer.
+const vmPackages = {'headwater_conformance', 'headwater_server'};
+
 /// Files that may import `dart:io`, and why.
 const _allowedPlatformFiles = {
   // Chosen by a conditional import, so it is never compiled for the web.
   'packages/headwater_dio/lib/src/unsent_io.dart',
+  // A command that starts servers and talks to them.
+  'packages/headwater_conformance/lib/src/cli.dart',
+  'packages/headwater_conformance/lib/src/server.dart',
   // A real local server for adapter tests, which run on the VM.
   'packages/headwater_testing/lib/http_contract.dart',
 };

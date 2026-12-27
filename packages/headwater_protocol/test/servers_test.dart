@@ -1,5 +1,5 @@
 @TestOn('vm')
-@Tags(['node'])
+@Tags(['servers'])
 library;
 
 import 'dart:async';
@@ -18,30 +18,33 @@ import 'support/shop.dart';
 
 final hasDatabase = Platform.environment.containsKey('HEADWATER_TEST_DATABASE');
 
-/// The Node.js server of the shop, as a process.
-final class NodeServer {
-  NodeServer._(this._process, this.port, this._schema);
+/// A server of the shop, as a process.
+final class ShopServer {
+  ShopServer._(this._process, this.port, this._database);
 
-  static Future<NodeServer> start({String? schema, int port = 0}) async {
-    final process = await Process.start('node', [
-      'test/support/shop_server.ts',
-      schema ?? '',
+  /// Starts the server that is tested now.
+  static late List<String> command;
+
+  static Future<ShopServer> start({String? database, int port = 0}) async {
+    final process = await Process.start(command.first, [
+      ...command.skip(1),
+      database ?? '',
       '$port',
-    ], workingDirectory: '../../server/node');
+    ]);
     final errors = process.stderr.transform(utf8.decoder).join();
     final line = await process.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .first
         .onError((_, _) async => throw StateError(await errors));
-    final server = NodeServer._(process, int.parse(line), schema);
+    final server = ShopServer._(process, int.parse(line), database);
     addTearDown(() => server._process.kill(ProcessSignal.sigkill));
     return server;
   }
 
   Process _process;
   final int port;
-  final String? _schema;
+  final String? _database;
   final HttpClient _http = HttpClient();
 
   /// Ends the process without a warning, and starts another in its place.
@@ -49,7 +52,7 @@ final class NodeServer {
     _process.kill(ProcessSignal.sigkill);
     await _process.exitCode;
     await Future<void>.delayed(downtime);
-    _process = (await start(schema: _schema, port: port))._process;
+    _process = (await start(database: _database, port: port))._process;
   }
 
   Future<String> control(Json action) async {
@@ -75,7 +78,7 @@ final class NodeServer {
 }
 
 final class Till {
-  Till(NodeServer server, String user, {bool follows = false})
+  Till(ShopServer server, String user, {bool follows = false})
     : client = DataClient(scope: DataScope(principal: user)) {
     this.server = HeadwaterServer(
       _dio,
@@ -148,6 +151,36 @@ Future<void> until(FutureOr<bool> Function() condition) async {
 }
 
 void main() {
+  group('Node.js:', () {
+    setUpAll(
+      () => ShopServer.command = [
+        'node',
+        '../../server/node/test/support/shop_server.ts',
+      ],
+    );
+    _tests();
+  });
+  group('Dart:', () {
+    setUpAll(() async {
+      // It starts faster than from source, which matters when it crashes.
+      final work = await Directory.systemTemp.createTemp('headwater_shop');
+      addTearDown(() => work.delete(recursive: true));
+      final program = '${work.path}/shop_server.exe';
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'compile',
+        'exe',
+        '../headwater_server/test/support/shop_server.dart',
+        '--output',
+        program,
+      ]);
+      if (result.exitCode != 0) fail('${result.stdout}${result.stderr}');
+      ShopServer.command = [program];
+    });
+    _tests();
+  });
+}
+
+void _tests() {
   for (final seed in [1, 2, 3, 4, 5]) {
     test('two tills on a poor connection end up with the same shop, $seed', () {
       return _sellOnPoorConnection(seed);
@@ -155,8 +188,9 @@ void main() {
   }
 
   test('a server that crashes while tills sell takes each sale once', () async {
-    final server = await NodeServer.start(
-      schema: 'headwater_crash_${pid}_${DateTime.now().millisecondsSinceEpoch}',
+    final server = await ShopServer.start(
+      database:
+          'headwater_crash_${pid}_${DateTime.now().millisecondsSinceEpoch}',
     );
     await server.put('1', 100000);
     final tills = [Till(server, 'anna'), Till(server, 'ben')];
@@ -199,7 +233,7 @@ void main() {
   test(
     'a till that was away too long reads again and keeps its sales',
     () async {
-      final server = await NodeServer.start();
+      final server = await ShopServer.start();
       await server.put('1', 10);
       await server.put('2', 10);
       final till = Till(server, 'anna');
@@ -221,7 +255,7 @@ void main() {
   test(
     'a user who loses access keeps what was done, and does no more',
     () async {
-      final server = await NodeServer.start();
+      final server = await ShopServer.start();
       await server.put('1', 10);
       final till = Till(server, 'ben');
       await till.finish();
@@ -246,7 +280,7 @@ void main() {
   test(
     'a new product gets its ID from the server, also in later sales',
     () async {
-      final server = await NodeServer.start();
+      final server = await ShopServer.start();
       final till = Till(server, 'anna');
       await till.finish();
       final juice = {'id': 'new-1', 'name': 'Juice', 'price': 3, 'stock': 5};
@@ -255,13 +289,13 @@ void main() {
       await till.sync.edit(productEdits, 'new-1', (p) => {...p, 'price': 4});
       await till.finish();
       final MapEntry(:key, :value) = (await till.all(products)).entries.single;
-      expect(key, hasLength(36));
+      expect(key, isNot('new-1'));
       expect(value, {'id': key, 'name': 'Juice', 'price': 4, 'stock': 5});
     },
   );
 
   test('a change on one till shows on another at once', () async {
-    final server = await NodeServer.start();
+    final server = await ShopServer.start();
     await server.put('1', 10);
     final one = Till(server, 'anna');
     final two = Till(server, 'ben', follows: true);
@@ -271,7 +305,7 @@ void main() {
   });
 
   test('many tills connect again after a restart, not all at once', () async {
-    final server = await NodeServer.start();
+    final server = await ShopServer.start();
     await server.put('1', 10);
     final tills = [
       for (var i = 0; i < 100; i++) Till(server, 'anna', follows: true),
@@ -293,7 +327,7 @@ void main() {
   });
 
   test('the server says what it offers', () async {
-    final server = await NodeServer.start();
+    final server = await ShopServer.start();
     final offer = await Till(
       server,
       'anna',
@@ -305,7 +339,7 @@ void main() {
 }
 
 Future<void> _sellOnPoorConnection(int seed) async {
-  final server = await NodeServer.start();
+  final server = await ShopServer.start();
   await server.put('1', 1000);
   await server.put('2', 5);
   await server.control({'do': 'disturb', 'lose': 0.25, 'drop': 0.25});

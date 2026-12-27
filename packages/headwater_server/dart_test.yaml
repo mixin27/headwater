@@ -1,0 +1,4 @@
+tags:
+  # Starts the server of `server/node` too, on the same database.
+  node:
+    skip: "Run it with: dart run tool/check.dart --suite protocol"

@@ -2,9 +2,10 @@
 
 Connects [headwater_sync](https://pub.dev/packages/headwater_sync) to a server
 without writing the requests yourself. The server follows a small, open
-[protocol](https://github.com/mixin27/headwater/tree/main/protocol/v1). There is a
-[package for Node.js](https://github.com/mixin27/headwater/tree/main/server/node),
-and you can implement it in any language.
+[protocol](https://github.com/mixin27/headwater/tree/main/protocol/v1). There are packages for
+[Dart](https://github.com/mixin27/headwater/tree/main/packages/headwater_server)
+and [Node.js](https://github.com/mixin27/headwater/tree/main/server/node), and you
+can implement it in any language.
 
 ```dart
 import 'package:dio/dio.dart';

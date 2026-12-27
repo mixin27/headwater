@@ -1,0 +1,30 @@
+name: headwater_server
+description: >-
+  The server side of headwater's offline writes, for shelf. Applies each write
+  once, lists changes in order and saves both in PostgreSQL.
+version: 0.1.0-dev.1
+publish_to: none
+repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_server
+issue_tracker: https://github.com/mixin27/headwater/issues
+topics:
+  - offline
+  - sync
+  - server
+  - postgresql
+
+resolution: workspace
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  clock: ^1.1.1
+  crypto: ^3.0.3
+  postgres: ^3.8.0
+  shelf: ^1.4.1
+
+dev_dependencies:
+  fake_async: ^1.3.1
+  headwater_conformance: ^0.1.0-dev.1
+  lints: ^6.0.0
+  test: ^1.25.6

@@ -2,8 +2,9 @@
 
 Maintainer document. Do not link to it from public text.
 
-**Now:** M8 is built and waits for review. **Next:** M9, after approval. Its first
-test: the conformance runner passes the Node.js server and finds planted bugs in it.
+**Now:** M9 is built and waits for review. **Next:** M10, after approval: platform
+hardening, API audit, stable releases. Known before it starts: the `headwater_drift`
+bug below, and no run on Android or in GitHub's CI so far.
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
@@ -16,11 +17,51 @@ test: the conformance runner passes the Node.js server and finds planted bugs in
 | M6 | Outbox, commands, groups, conflicts, `examples/pos_register`. Offline preview | `headwater_sync` | Done locally. Not run on Android |
 | M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | Done locally. Not run on Android |
 | M8 | Protocol v1, fixtures, Node.js SDK | `headwater_protocol`, `server/node` (npm: `headwater-server`) | Done locally |
-| M9 | Dart server SDK, conformance runner | server package | |
+| M9 | Dart server SDK, conformance runner | `headwater_server`, `headwater_conformance` | Done locally |
 | M10 | Platform hardening, API audit, stable releases | | |
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
+
+## Evidence: M9, 2026-12-27
+
+Same machine and SDKs as below. Decisions:
+[ADR 11](adr/0011-dart-server-and-conformance.md).
+
+| Requirement | Evidence |
+|---|---|
+| First test | `headwater_conformance` passes the Node.js server, killed during work, with PostgreSQL. It finds 33 of 46 bugs planted there. The other 13 cannot be seen from outside, or are in what the shop does beyond the protocol. Its README names the important ones |
+| Same fixtures and failures on both services | The same command passes both: 18 fixtures and 14 other checks. In `tool/check.dart` |
+| Same client on both | `servers_test.dart` in `headwater_protocol`: 12 tests for each server, with lost answers, crashes, lost access and 100 devices that connect again |
+| Mixed results, expired cursors, lost permissions | Fixtures, on both |
+| Pages while others write | `reading-while-writing` and `reading-while-dropping`, on both |
+| One database for both servers | `shared_database_test.dart`: receipts, cursors and hints of one are good for the other, and 40 copies of a sale on both at once happen once |
+| Own tables, lost commits | `postgres_test.dart` in `headwater_server` |
+| Guide for other languages | `protocol/v1/IMPLEMENTING.md`. Nobody has followed it yet |
+| Planted bugs in the Dart server | 48. The runner and the server's own tests find 46, two of them only after new tests. The others change nothing that breaks the protocol: a page that is longer than asked, and a hint without content that is not sent |
+
+Bugs found and fixed:
+
+- Node.js server: if PostgreSQL ended during a commit, the device was told that nothing
+  was saved. Now the result is `unknown`.
+- Tests: schemas of one database hear each other's hints, so a test of hints could pass
+  because of another test. Each test now has a database of its own.
+- Runner: `same-content` passed if a server answered nonsense twice.
+
+Found and not fixed: in `headwater_drift`, `DriftSyncStore.write` can fail with "database
+is locked" at the commit, if another connection reads at that moment. `_whenFree` only
+tries again before the action starts. `two connections do not write at the same time`
+fails because of it now and then under load, in 1 of 4 repeated runs. In an app, it needs a
+second connection to the file, such as a background task.
+
+PostgreSQL: 18.6 for everything, 16 and 17 for the tests of both servers.
+
+Not tested: PostgreSQL 13 to 15, a proxy or pooler in front, TLS to the database, the
+runner on Windows and Linux, Dart 3.10, and long runs.
+
+- `dart run tool/check.dart`: all 45 steps pass with PostgreSQL, in about 2 minutes.
+  The time is mostly the check that a quiet stream stays alive.
+- `dart pub publish --dry-run` for both packages: no warnings.
 
 ## Evidence: M8, 2026-12-27
 
@@ -30,7 +71,7 @@ Same machine and SDKs as below, Node.js 24.21.0, PostgreSQL 18.6. Decisions:
 | Requirement | Evidence |
 |---|---|
 | First test | The 18 fixtures (93 steps) in `protocol/v1/fixtures`: `fixtures.test.ts` in memory and in PostgreSQL, `fixtures_test.dart` for the client |
-| Replay after a restart | `node_server_test.dart`: two tills sell while the server is killed 8 times. Each sale counts once, and both tills have all of them |
+| Replay after a restart | `node_server_test.dart` (now `servers_test.dart`): two tills sell while the server is killed 8 times. Each sale counts once, and both tills have all of them |
 | Expired cursor, lost access, mixed results | Fixtures, and `node_server_test.dart` against the process |
 | Poor connection | A quarter of the requests and a quarter of the answers are lost, 5 seeds. Repeated 60 times without a failure |
 | The same write at the same time | `postgres.test.ts`: many copies on two servers happen once |
