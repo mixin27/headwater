@@ -2,9 +2,8 @@
 
 Maintainer document. Do not link to it from public text.
 
-**Now:** M5 is built and waits for review. **Next:** M6, after approval. Its first
-test: a sale made offline is still there after the app restarts, and reaches the
-server exactly once.
+**Now:** M6 is built and waits for review. **Next:** M7, after approval. Its first
+test: DevTools shows why a query was loaded, without any private data.
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
@@ -14,7 +13,7 @@ server exactly once.
 | M3 | Disk cache, app-owned database, widgets. Starts with a spike on adding our tables to an app's Drift database | `headwater_drift`, `headwater_flutter` | Done locally. Not run on Android |
 | M4 | Paging, normalized records, optimistic edits. Flutter preview | `headwater_entities` | Done locally. Not run on Android |
 | M5 | Live topics, gap recovery, bounded buffers. Live preview | `headwater_realtime` | Done locally. Not run on Android |
-| M6 | Outbox, commands, groups, conflicts, `examples/pos_register`. Offline preview | `headwater_sync` | |
+| M6 | Outbox, commands, groups, conflicts, `examples/pos_register`. Offline preview | `headwater_sync` | Done locally. Not run on Android |
 | M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | |
 | M8 | Protocol v1, fixtures, Node.js SDK | server project | |
 | M9 | Dart server SDK, conformance runner | server package | |
@@ -22,6 +21,51 @@ server exactly once.
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
+
+## Evidence: M6, 2026-12-27
+
+Same machine and SDKs as below. Decisions: [ADR 8](adr/0008-offline-writes.md).
+Tests are in `packages/headwater_sync/test` unless stated.
+
+| Requirement | Evidence |
+|---|---|
+| T10 | `crash_test.dart`: a real process that sells without a pause into a SQLite file, killed with SIGKILL 12 times, also right after the server did a sale. Every receipt is on the server once. `pull_test.dart` for pages and cursors |
+| T11 | `failure_test.dart`: lost answers with receipts, without them, with `lookUp`, and after the server forgot |
+| T12 | `outbox_test.dart` and `conflict_test.dart`: refusals with later writes and dependents. `pull_test.dart`: own changes that come back early, late, or unnamed |
+| T13 | `pull_test.dart`, expired cursors: a crash in the middle of the new copy, records made meanwhile, old answers |
+| T14 | `failure_test.dart`: a paused worker whose lease was taken over. `scope_test.dart`: another user signs in while a request runs |
+| T17 | `outbox_test.dart` and `failure_test.dart` for saves that fail. `sync_store_test.dart` in `headwater_drift`: full disk, damaged file, newer tables, locked database |
+| Random runs | `random_test.dart`: two devices, a bad network, crashes, conflicts, expired cursors, five kinds of server, 40 seeds each. One device alone, 60 seeds. 7,200 more were run once with the final code |
+| Two devices converge | The random runs, and `examples/pos_register` |
+| Example | `examples/pos_register`: two tills, offline sale, power cut, lost answer, price conflict, a server without receipts. One scenario run as a widget test, and on the iOS 27 simulator (iPhone 18 Pro) and macOS |
+
+Benchmark `bin/outbox.dart` with `dart run`, one run: 10,000 edits of 100
+records in a SQLite file, one answer in ten lost, 5 restarts.
+
+| | Result |
+|---|---|
+| Saving one edit | Median 1.3 ms, 99% within 12 ms |
+| Sending all | 13.9 s, in 238 requests |
+| Highest age of an unsent edit | 19.0 s, with the time to save them all |
+| Edits sent again | 1,900 |
+| Lost, done twice, or in conflict with itself | None |
+
+- `dart run tool/check.dart`: all 30 steps pass, in about 95 seconds.
+- 61 bugs planted in scratch copies. 57 are caught, 8 of them only after new or
+  stricter tests. The other four are harmless, because each has a second guard
+  behind it.
+- Bugs found and fixed by the new tests: an old receipt that replaced a newer
+  record while a new copy was collected, edits that were a conflict with an own
+  earlier edit whose answer was lost, a write that counted twice for a while when
+  it arrived during a new copy, and a sale that failed because another connection
+  held the database for a moment.
+- With Drift 2.32.0, two connections could still fail at a commit, because Drift
+  took the write lock late. The lowest allowed version is now 2.34.0, and its
+  tests pass.
+- The benchmark did not end within 100 seconds at first. SQLite used the wrong
+  index for two statements, and each answer changed all later edits of a record.
+- `dart pub publish --dry-run` on copies without `publish_to`: 0 warnings for
+  all nine packages. The code in the new README was compiled.
 
 ## Evidence: M5, 2026-12-27
 
@@ -184,5 +228,9 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
 - Events are applied on the isolate of the app. ADR 7 has the numbers.
 - Live topics have not run in a browser, against a real backend, or for hours.
 - Scrolling with live data has not been measured in a profile build.
-- Writes are lost when the app stops, until M6.
+- Offline writes have not run against a real backend, in a browser or in a
+  background task. Two engines on one file are tested only in one
+  process and with two connections.
+- `ADR 8` lists what offline writes do not solve, such as the wait of up to 45
+  seconds after a crash while sending.
 - Package names are not reserved until they are published.

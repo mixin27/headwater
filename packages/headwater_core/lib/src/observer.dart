@@ -71,6 +71,34 @@ enum DataEventKind {
 
   /// A live topic could not get what it missed.
   liveDegraded,
+
+  /// A write was saved on this device, to be sent later.
+  syncQueued,
+
+  /// The server accepted a saved write.
+  syncConfirmed,
+
+  /// A saved write could not be sent, and will be tried again.
+  syncRetryScheduled,
+
+  /// The server refused a saved write.
+  syncRejected,
+
+  /// A saved write met a change by someone else.
+  syncConflict,
+
+  /// It is not known whether a saved write had an effect.
+  syncUncertain,
+
+  /// Changes from the server were read up to the newest one.
+  syncPulled,
+
+  /// Changes from the server could not be read.
+  syncPullFailed,
+
+  /// The server no longer knew how far changes were read, so everything is read
+  /// again.
+  syncRebuildStarted,
 }
 
 /// A diagnostic event. It never holds keys, scopes, values or error text.

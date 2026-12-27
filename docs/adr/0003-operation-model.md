@@ -1,6 +1,7 @@
 # ADR 3: Commands and atomic groups
 
-Status: accepted for design, 2026-12-26. To be built in M6 and M8.
+Status: accepted, 2026-12-26. The client side is built, see
+[ADR 8](0008-offline-writes.md). The server side comes with M8.
 
 The spec offers only create, patch and delete, with a separate result for each
 operation. That is unsafe for a point of sale:
@@ -19,5 +20,6 @@ Decision:
    transaction. An adapter whose backend cannot do this must say so, and the
    client then refuses groups instead of splitting them.
 
-Replay rules do not change: one stable ID per operation, and a server receipt.
-`examples/pos_register` will exercise both with two tills and a forced crash.
+Replay rules do not change, except that the stable ID and the server's receipt
+belong to the entry, which is one operation or one group. `examples/pos_register`
+shows both with two tills and a crash.

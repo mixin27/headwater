@@ -21,7 +21,12 @@ final flutter = () {
 }();
 
 /// Apps with their own dependencies, outside the workspace.
-const apps = ['examples/feed', 'examples/market', 'examples/offline_catalog'];
+const apps = [
+  'examples/feed',
+  'examples/market',
+  'examples/offline_catalog',
+  'examples/pos_register',
+];
 
 final suites = <String, Map<String, Step>>{
   'format': {
@@ -166,12 +171,13 @@ environment:
   sdk: ^3.10.0
 dependencies:
   dio: ^5.9.0
-  drift: ^2.32.0
+  drift: ^2.34.0
   headwater: ${package('headwater')}
   headwater_dio: ${package('headwater_dio')}
   headwater_drift: ${package('headwater_drift')}
   headwater_entities: ${package('headwater_entities')}
   headwater_realtime: ${package('headwater_realtime')}
+  headwater_sync: ${package('headwater_sync')}
 dependency_overrides:
   headwater: ${package('headwater')}
   headwater_core: ${package('headwater_core')}
@@ -185,6 +191,7 @@ import 'package:headwater_dio/headwater_dio.dart';
 import 'package:headwater_drift/headwater_drift.dart';
 import 'package:headwater_entities/headwater_entities.dart';
 import 'package:headwater_realtime/headwater_realtime.dart';
+import 'package:headwater_sync/headwater_sync.dart';
 
 void main() => print([
   DataClient(config: ClientConfig(entities: EntityStore())),
@@ -192,6 +199,8 @@ void main() => print([
   DriftCacheStore.new,
   LiveHub.new,
   LiveSocket.new,
+  SyncEngine.new,
+  DriftSyncStore.new,
 ]);
 ''');
     final main = File(p.join(work.path, 'bin', 'main.dart'))
@@ -201,6 +210,7 @@ import 'package:drift/native.dart';
 import 'package:headwater/headwater.dart';
 import 'package:headwater_dio/headwater_dio.dart';
 import 'package:headwater_drift/headwater_drift.dart';
+import 'package:headwater_sync/headwater_sync.dart';
 
 Future<void> main() async {
   final database = HeadwaterDatabase(NativeDatabase.memory());
@@ -237,9 +247,31 @@ Future<void> main() async {
   await client.close();
   final restarted = DataClient(config: config);
   final saved = await restarted.fetch(query);
+  final notes = SyncCollection<String>(
+    name: 'notes',
+    id: (note) => note,
+    toJson: (note) => {'text': note},
+    fromJson: (json) => json['text']! as String,
+  );
+  final write = SyncOperation<String>(
+    name: 'write',
+    toJson: (note) => {'text': note},
+    fromJson: (json) => json['text']! as String,
+    changes: (note) => [notes.put(note)],
+  );
+  final sync = SyncEngine(
+    restarted,
+    store: DriftSyncStore(database),
+    backend: SyncBackend(send: (_, _) async => const SendAccepted()),
+    collections: [notes],
+    operations: [write],
+  );
+  await sync.add(write, 'hello');
+  final isSent = (await sync.syncNow()).isDone;
+  await sync.close();
   await restarted.close();
   await database.close();
-  print('\$values \$calls \$problem \$saved');
+  print('\$values \$calls \$problem \$saved \$isSent');
 }
 ''');
     // Test tooling raises versions inside the workspace, so the lowest versions
@@ -261,7 +293,7 @@ Future<void> main() async {
         'run',
         main.path,
       ], workingDirectory: work.path);
-      if ('${result.stdout}'.trim() != '[1, 1] 1 offline 1') {
+      if ('${result.stdout}'.trim() != '[1, 1] 1 offline 1 true') {
         return 'Unexpected output after pub $resolve: '
             '${result.stdout}${result.stderr}';
       }

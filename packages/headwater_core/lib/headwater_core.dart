@@ -27,3 +27,4 @@ export 'src/scope.dart' show DataScope;
 export 'src/snapshot.dart'
     show Absent, DataSnapshot, DataValue, FetchActivity, Freshness, Present;
 export 'src/storage.dart';
+export 'src/sync_store.dart';

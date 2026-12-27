@@ -8,10 +8,13 @@ environment:
   sdk: ^3.10.0
 
 dependencies:
+  drift: ^2.34.0
   headwater: ^0.1.0-dev.1
   headwater_core: ^0.1.0-dev.1
+  headwater_drift: ^0.1.0-dev.1
   headwater_entities: ^0.1.0-dev.1
   headwater_realtime: ^0.1.0-dev.1
+  headwater_sync: ^0.1.0-dev.1
   path: ^1.9.0
   sqlite3: ^3.1.5
 

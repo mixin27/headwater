@@ -30,6 +30,9 @@ final class ClientLink {
   /// The client's source of random numbers, for spreading out attempts.
   Random get random => _client._random;
 
+  /// Returns a new random ID, like the ones the client gives to writes.
+  String newId() => _client._newId();
+
   /// Sends a diagnostic event to the client's observers.
   void emit(DataEventKind kind, [String? label]) => _client._emit(kind, label);
 

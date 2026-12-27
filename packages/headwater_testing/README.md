@@ -36,6 +36,7 @@ void main() {
 | `FakeClock` | A clock that moves only when you say so |
 | `settle` | Runs queued asynchronous work without real waiting |
 | `MemoryCacheStore` | A store that survives a simulated restart, and can fail or hang |
+| `MemorySyncStore` | The same for unsent writes |
 | `RecordingObserver` | Keeps the diagnostic events of a client |
 
 ## Testing an adapter
@@ -53,4 +54,12 @@ implementations. It checks scopes, keys, tags and expiry.
 
 ```dart
 void main() => testCacheStore(() => MyStore());
+```
+
+`package:headwater_testing/sync_store_contract.dart` has one for
+`DurableSyncStore` implementations. It checks transactions, scopes, and which
+writes may be sent.
+
+```dart
+void main() => testSyncStore(() => MySyncStore());
 ```

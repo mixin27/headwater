@@ -16,6 +16,8 @@ takes care of the parts that are easy to get wrong:
   the server refuses it.
 - **Live updates.** Changes from a server show as they happen. A lost message is
   noticed, and what it changed is loaded.
+- **Offline work.** Writes made without a connection are saved, survive a crash,
+  and reach the server once. Conflicts are settled by your rule or by a person.
 - **Honest writes.** A write is confirmed, rejected or uncertain. One that may
   have worked is never sent twice behind your back.
 
@@ -42,6 +44,7 @@ client.watch(products).listen(render);
 | [headwater_flutter](packages/headwater_flutter) | Widgets that build from cached and live data |
 | [headwater_entities](packages/headwater_entities) | One version of a record on every screen |
 | [headwater_realtime](packages/headwater_realtime) | Live updates over WebSocket, server-sent events or polling |
+| [headwater_sync](packages/headwater_sync) | Writing without a connection, and settling conflicts |
 | [headwater_drift](packages/headwater_drift) | Saving data on disk with Drift |
 | [headwater_dio](packages/headwater_dio) | HTTP with Dio, including cache headers and precise failures |
 | [headwater_testing](packages/headwater_testing) | Testing code that uses headwater |
@@ -58,13 +61,15 @@ flutter pub get
 dart run examples/cli_quickstart/bin/cli_quickstart.dart
 ```
 
-There are three Flutter apps. [feed](examples/feed) is a long list with search,
+There are four Flutter apps. [feed](examples/feed) is a long list with search,
 paging and edits. [offline_catalog](examples/offline_catalog) keeps products in
 the app's own database. Both work without a connection. [market](examples/market)
-shows live prices, and lets you lose messages and break the connection:
+shows live prices, and lets you lose messages and break the connection.
+[pos_register](examples/pos_register) has two shop tills that sell without a
+connection, and lets you cut the power and lose answers:
 
 ```bash
-cd examples/market
+cd examples/pos_register
 flutter pub get
 flutter run
 ```

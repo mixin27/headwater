@@ -8,9 +8,11 @@ import 'outer_zone.dart';
 
 /// A database that holds only headwater's tables.
 ///
-/// Use it with [DriftCacheStore] if your app has no Drift database, or if you
-/// want to keep cached copies in a separate file. You can delete that file at
-/// any time while the app is not running.
+/// Use it if your app has no Drift database, or if you want a separate file.
+///
+/// With only a [DriftCacheStore] in it, you can delete that file at any time
+/// while the app is not running. With a `DriftSyncStore`, never delete it: it
+/// holds writes that were not sent yet.
 final class HeadwaterDatabase extends GeneratedDatabase {
   /// Opens the database.
   HeadwaterDatabase(super.executor);

@@ -7,4 +7,5 @@
   data on disk.
 - Add `EntityHost`, `LocalEdit` and `EditStack` for shared records and edits.
 - Add `LiveSource`, `LiveEvent` and `LiveReady` for servers that send changes.
+- Add `DurableSyncStore` for saving records and unsent writes.
 - Add `FakeClock` in `package:headwater_core/testing.dart`.

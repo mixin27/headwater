@@ -2,5 +2,7 @@
 
 - Add `FakeSource`, `RecordingObserver` and `settle`, and export `FakeClock`.
 - Add `FakeLiveSource` for live topics.
-- Add `MemoryCacheStore`, which can fail or hang.
-- Add `testHttpAdapter` and `testCacheStore`, test suites for adapters.
+- Add `MemoryCacheStore`, which can fail or hang, and `MemorySyncStore`, which can
+  fail.
+- Add `testHttpAdapter`, `testCacheStore` and `testSyncStore`, test suites for
+  adapters.

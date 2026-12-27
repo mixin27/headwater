@@ -11,13 +11,14 @@ page and the [ADRs](adr/) override it where they differ.
 | `headwater` | core | Client, queries, scheduler, retries, writes, memory cache, order of disk work |
 | `headwater_entities` | core | Shared records, which version wins, indexes |
 | `headwater_realtime` | `headwater` | Live topics, recovery, buffers, shared sockets |
+| `headwater_sync` | `headwater` | Outbox, commands, groups, conflicts, reading changes |
 | `headwater_dio` | core, `dio`, `http_parser` | HTTP requests, cache headers, failure mapping |
-| `headwater_drift` | core, `drift` | Cache tables, connection to an app's tables |
+| `headwater_drift` | core, `drift` | Cache tables, sync tables, connection to an app's tables |
 | `headwater_flutter` | `headwater`, `headwater_realtime`, Flutter | Client scope, builders, paged list, app lifecycle |
 | `headwater_testing` | core, `test` | Fake sources, observer, store, adapter suites |
 
-`examples/feed`, `examples/market` and `examples/offline_catalog` are outside the workspace, because
-they need a newer Flutter. They resolve their own dependencies, like a user's app.
+The Flutter apps in `examples` are outside the workspace, because they need a
+newer Flutter. They resolve their own dependencies, like a user's app.
 `benchmarks` is in the workspace and is never published.
 
 Adapters depend on core only. `tool/src/boundaries.dart` holds the allowed
@@ -51,6 +52,21 @@ dependencies.
   [ADR 7](adr/0007-live-topics.md).
 - The hub is attached to the client as a `ClientExtension`. `changeScope` ends all
   sessions before it does anything else.
+
+## How a write stays correct
+
+- An entry in the outbox is one operation or one group, with one ID that never
+  changes. It is saved with its preview in one transaction before `add`
+  completes.
+- Each record keeps what the server accepted, and what is shown: the accepted
+  data with all unanswered writes on top. Every change of either works out the
+  shown data again.
+- A pulled page and its cursor are saved in one transaction, which also checks
+  that the cursor is still the one the page was asked for with.
+- A worker reserves an entry before it sends it. An answer counts only while the
+  reservation is still the worker's own.
+- Nothing is repeated unless the server can recognize it, or it surely never
+  left the device. See [ADR 8](adr/0008-offline-writes.md).
 
 ## Inside the client
 
@@ -88,3 +104,4 @@ to free its slot while it waits, and to find queries that wait for each other.
 - [ADR 5](adr/0005-disk-and-app-database.md): saving on disk
 - [ADR 6](adr/0006-records-edits-and-pages.md): shared records, edits and pages
 - [ADR 7](adr/0007-live-topics.md): live topics, recovery and buffers
+- [ADR 8](adr/0008-offline-writes.md): offline writes and conflicts

@@ -74,10 +74,22 @@ a request.
 - Return `null` from `read` when there are no rows, if you want to show a loading
   state before the first load.
 
+## Keeping unsent writes
+
+`DriftSyncStore` keeps the records and unsent writes of
+[headwater_sync](https://pub.dev/packages/headwater_sync), in your app's database
+or a separate one. It creates its own tables too.
+
+Unlike a cache, this data exists nowhere else. Never delete that database to free
+space. If the tables were made by a newer version of this package, the store
+refuses to open them and leaves them as they are.
+
 ## Good to know
 
 - Await the client outside of `database.transaction`. Inside, the two wait for
   each other until a time limit ends it.
+- If several connections use the file, set SQLite's `busy_timeout`, so that they
+  wait for each other.
 - Drift does not see changes made by another connection. Call
   `database.notifyUpdates` after them.
 - Close the client first, then the database. The store does not close it.
