@@ -1,0 +1,261 @@
+{
+  "about": "The answer is lost and the client sends the write again, also after the server restarted and after more changes. It has one effect and the same result.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    }
+  ],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "2",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 8, "cost": 60}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-1",
+                  "revision": "1",
+                  "value": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "2",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 8, "cost": 60}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-1",
+                  "revision": "1",
+                  "value": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {"do": "restart"},
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-2",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-2", "product": "1", "count": 3}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-2",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "3",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 5, "cost": 60}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-2",
+                  "revision": "1",
+                  "value": {"id": "s-2", "product": "1", "count": 3}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ],
+              "bases": []
+            },
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "2",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 8, "cost": 60}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-1",
+                  "revision": "1",
+                  "value": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ]
+            },
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "2",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 8, "cost": 60}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-1",
+                  "revision": "1",
+                  "value": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop"}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "3",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 5, "cost": 60}
+            },
+            {
+              "collection": "sales",
+              "id": "s-1",
+              "revision": "1",
+              "value": {"id": "s-1", "product": "1", "count": 2}
+            },
+            {
+              "collection": "sales",
+              "id": "s-2",
+              "revision": "1",
+              "value": {"id": "s-2", "product": "1", "count": 3}
+            }
+          ],
+          "cursor": {"$save": "a"},
+          "hasMore": false
+        }
+      }
+    }
+  ]
+}

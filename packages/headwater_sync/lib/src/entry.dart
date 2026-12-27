@@ -192,6 +192,13 @@ final class OutboxEntry {
   /// record, or gives no revisions.
   int? revisionOf(RecordRef ref) => _bases[ref]?.revision;
 
+  /// What [revisionOf] returns, for all records whose revision the server has to
+  /// compare.
+  Map<RecordRef, int?> get checkedRevisions => {
+    for (final MapEntry(key: ref, value: base) in _bases.entries)
+      ref: base.revision,
+  };
+
   /// The records as the server had them when it reported a conflict.
   List<RemoteRecord> get theirs => [
     for (final MapEntry(key: ref, value: base) in _theirs.entries)

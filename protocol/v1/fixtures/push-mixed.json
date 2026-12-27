@@ -1,0 +1,166 @@
+{
+  "about": "Every write has its own result, in order. One that fails does not stop the others.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    },
+    {
+      "collection": "products",
+      "id": "2",
+      "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+    }
+  ],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 1}
+                }
+              ],
+              "bases": []
+            },
+            {
+              "id": "w-2",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-2", "product": "2", "count": 9}
+                }
+              ],
+              "bases": []
+            },
+            {
+              "id": "w-3",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {"kind": "change", "id": "2", "fields": {"price": 130}}
+                }
+              ],
+              "bases": [{"collection": "products", "id": "2", "revision": "7"}]
+            },
+            {
+              "id": "w-4",
+              "operations": [{"name": "break", "version": 1, "input": {}}],
+              "bases": []
+            },
+            {
+              "id": "w-5",
+              "operations": [{"name": "fly", "version": 1, "input": {}}],
+              "bases": []
+            },
+            {
+              "id": "w-6",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 2,
+                  "input": {"id": "s-6", "product": "1", "count": 1}
+                }
+              ],
+              "bases": []
+            },
+            {
+              "id": "w-7",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-7", "product": "1", "count": 0}
+                }
+              ],
+              "bases": []
+            },
+            {"id": "w-8", "operations": [], "bases": []},
+            {
+              "id": "w-9",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-9", "product": "1", "count": 1}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "2",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 9, "cost": 60}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-1",
+                  "revision": "1",
+                  "value": {"id": "s-1", "product": "1", "count": 1}
+                }
+              ]
+            },
+            {"id": "w-2", "status": "rejected", "code": "sold_out"},
+            {
+              "id": "w-3",
+              "status": "conflict",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "2",
+                  "revision": "1",
+                  "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+                }
+              ]
+            },
+            {"id": "w-4", "status": "retry", "afterMs": {"$any": "number"}},
+            {"id": "w-5", "status": "rejected", "code": "unsupported_operation"},
+            {"id": "w-6", "status": "rejected", "code": "unsupported_operation"},
+            {"id": "w-7", "status": "rejected", "code": "invalid_input"},
+            {"id": "w-8", "status": "rejected", "code": "invalid_write"},
+            {
+              "id": "w-9",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "3",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 8, "cost": 60}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-9",
+                  "revision": "1",
+                  "value": {"id": "s-9", "product": "1", "count": 1}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

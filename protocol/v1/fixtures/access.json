@@ -1,0 +1,138 @@
+{
+  "about": "A session sees and changes only what it may.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    }
+  ],
+  "steps": [
+    {
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop"}},
+      "response": {"status": 401, "body": {"error": {"code": "unauthenticated"}}}
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {"status": 401, "body": {"error": {"code": "unauthenticated"}}}
+    },
+    {
+      "as": "nobody",
+      "request": {"method": "GET", "path": "/v1/subscribe", "query": {"feed": "shop"}},
+      "response": {"status": 401, "body": {"error": {"code": "unauthenticated"}}}
+    },
+    {
+      "as": "carl",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop"}},
+      "response": {"status": 200, "body": {"records": [], "cursor": {"$save": "x"}, "hasMore": false}}
+    },
+    {
+      "as": "carl",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {"results": [{"id": "w-1", "status": "rejected", "code": "no_product"}]}
+      }
+    },
+    {
+      "as": "ben",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop"}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "1",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10}
+            }
+          ],
+          "cursor": {"$save": "y"},
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "as": "ben",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-2",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {"kind": "change", "id": "1", "fields": {"price": 1}}
+                }
+              ],
+              "bases": [{"collection": "products", "id": "1", "revision": "1"}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {"results": [{"id": "w-2", "status": "rejected", "code": "forbidden"}]}
+      }
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop"}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "1",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+            }
+          ],
+          "cursor": {"$save": "z"},
+          "hasMore": false
+        }
+      }
+    }
+  ]
+}

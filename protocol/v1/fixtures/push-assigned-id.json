@@ -1,0 +1,98 @@
+{
+  "about": "The server gives a new record an ID of its own, and says so again when the write is repeated.",
+  "seed": [],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {
+                    "kind": "create",
+                    "id": "new-1",
+                    "fields": {"id": "new-1", "name": "Juice", "price": 100, "stock": 3, "cost": 60}
+                  }
+                }
+              ],
+              "bases": [{"collection": "products", "id": "new-1", "revision": null}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": {"$save": "id"},
+                  "revision": "1",
+                  "value": {"id": {"$use": "id"}, "name": "Juice", "price": 100, "stock": 3, "cost": 60}
+                }
+              ],
+              "ids": [{"collection": "products", "id": "new-1", "assigned": {"$use": "id"}}]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {
+                    "kind": "create",
+                    "id": "new-1",
+                    "fields": {"id": "new-1", "name": "Juice", "price": 100, "stock": 3, "cost": 60}
+                  }
+                }
+              ],
+              "bases": [{"collection": "products", "id": "new-1", "revision": null}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": {"$use": "id"},
+                  "revision": "1",
+                  "value": {"id": {"$use": "id"}, "name": "Juice", "price": 100, "stock": 3, "cost": 60}
+                }
+              ],
+              "ids": [{"collection": "products", "id": "new-1", "assigned": {"$use": "id"}}]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

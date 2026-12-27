@@ -13,6 +13,7 @@ workspace:
   - packages/headwater_drift
   - packages/headwater_entities
   - packages/headwater_flutter
+  - packages/headwater_protocol
   - packages/headwater_realtime
   - packages/headwater_sync
   - packages/headwater_testing

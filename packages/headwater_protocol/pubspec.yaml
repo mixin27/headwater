@@ -1,0 +1,29 @@
+name: headwater_protocol
+description: >-
+  Connects the offline writes of headwater to a server with a ready-made, open
+  protocol over HTTP, so that you do not have to design your own.
+version: 0.1.0-dev.1
+publish_to: none
+repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_protocol
+issue_tracker: https://github.com/mixin27/headwater/issues
+topics:
+  - offline
+  - sync
+  - http
+
+resolution: workspace
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  dio: ^5.9.0
+  headwater: ^0.1.0-dev.1
+  headwater_dio: ^0.1.0-dev.1
+  headwater_realtime: ^0.1.0-dev.1
+  headwater_sync: ^0.1.0-dev.1
+
+dev_dependencies:
+  headwater_testing: ^0.1.0-dev.1
+  lints: ^6.0.0
+  test: ^1.25.6

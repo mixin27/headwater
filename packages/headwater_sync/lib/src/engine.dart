@@ -1069,7 +1069,10 @@ final class SyncEngine implements ClientExtension, Inspectable {
         .where((failure) => failure.problem == AccessProblem.unauthenticated)
         .firstOrNull;
     // One write with a problem of its own does not hold up the others.
-    final isAnswered = problems.length < batch.length && failure == null;
+    final isAnswered =
+        failure == null &&
+        (problems.length < batch.length ||
+            batch.length == 1 && toSend.isNotEmpty && backend.sendAll != null);
     _noteSending(signedOut ?? (isAnswered ? null : problems.firstOrNull));
   }
 
@@ -1156,6 +1159,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
           entry,
           failure,
           mayHaveBeenApplied: failure.mayHaveBeenApplied,
+          isOwn: true,
         );
     }
   }
@@ -1165,6 +1169,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
     OutboxEntry entry,
     DataFailure failure, {
     required bool mayHaveBeenApplied,
+    bool isOwn = false,
   }) async {
     // The server already has it, whatever happened to its answer.
     if (entry._records.isNotEmpty &&
@@ -1178,7 +1183,18 @@ final class SyncEngine implements ClientExtension, Inspectable {
       return work.reject(entry, forbidden);
     }
     if (!mayHaveBeenApplied) {
-      await _returnUnsent(work, entry);
+      if (isOwn && failure is TransportFailure) {
+        // The server answered this write only, so only this one waits.
+        entry
+          .._become(OutboxStatus.waiting, work.now)
+          .._nextTryAt = work.now.add(
+            _delay(entry._attempts, failure.retryAfter),
+          );
+        if (!entry._maybeSent) entry._sentAt = null;
+        await work.save(entry);
+      } else {
+        await _returnUnsent(work, entry);
+      }
       if (failure is! AccessFailure) {
         work.event(DataEventKind.syncRetryScheduled, entry, failure.reason);
       }

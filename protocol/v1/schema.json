@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mixin27/headwater/protocol/v1/schema.json",
+  "title": "headwater sync protocol, version 1",
+  "$defs": {
+    "name": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^\\u0000-\\u001f]+$"},
+    "recordId": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\\u0000]+$"},
+    "revision": {"type": "string", "pattern": "^[1-9][0-9]{0,15}$"},
+    "cursor": {"type": "string", "minLength": 1, "maxLength": 2048},
+    "code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+    "count": {"type": "integer", "minimum": 0},
+    "record": {
+      "type": "object",
+      "required": ["collection", "id"],
+      "properties": {
+        "collection": {"$ref": "#/$defs/name"},
+        "id": {"$ref": "#/$defs/recordId"},
+        "revision": {"$ref": "#/$defs/revision"},
+        "value": {"type": "object"},
+        "removed": {"const": true},
+        "writes": {"type": "array", "items": {"$ref": "#/$defs/name"}}
+      },
+      "oneOf": [
+        {"required": ["value", "revision"], "not": {"required": ["removed"]}},
+        {"required": ["removed"], "not": {"required": ["value"]}}
+      ]
+    },
+    "operation": {
+      "type": "object",
+      "required": ["name", "version", "input"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "version": {"type": "integer", "minimum": 1},
+        "input": {"type": "object"}
+      }
+    },
+    "base": {
+      "type": "object",
+      "required": ["collection", "id", "revision"],
+      "properties": {
+        "collection": {"$ref": "#/$defs/name"},
+        "id": {"$ref": "#/$defs/recordId"},
+        "revision": {"oneOf": [{"$ref": "#/$defs/revision"}, {"type": "null"}]}
+      }
+    },
+    "write": {
+      "type": "object",
+      "required": ["id", "operations"],
+      "properties": {
+        "id": {"$ref": "#/$defs/name"},
+        "operations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/operation"}},
+        "bases": {"type": "array", "items": {"$ref": "#/$defs/base"}}
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": ["id", "status"],
+      "properties": {
+        "id": {"$ref": "#/$defs/name"},
+        "status": {"enum": ["applied", "rejected", "conflict", "retry", "unknown"]},
+        "records": {"type": "array", "items": {"$ref": "#/$defs/record"}},
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["collection", "id", "assigned"],
+            "properties": {
+              "collection": {"$ref": "#/$defs/name"},
+              "id": {"$ref": "#/$defs/recordId"},
+              "assigned": {"$ref": "#/$defs/recordId"}
+            }
+          }
+        },
+        "code": {"$ref": "#/$defs/code"},
+        "afterMs": {"$ref": "#/$defs/count"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"const": "rejected"}}},
+          "then": {"required": ["code"]}
+        },
+        {
+          "if": {"properties": {"status": {"enum": ["applied", "conflict"]}}},
+          "then": {"required": ["records"]}
+        }
+      ]
+    },
+    "pullResponse": {
+      "type": "object",
+      "required": ["records", "cursor", "hasMore"],
+      "properties": {
+        "records": {"type": "array", "items": {"$ref": "#/$defs/record"}},
+        "cursor": {"$ref": "#/$defs/cursor"},
+        "hasMore": {"type": "boolean"}
+      }
+    },
+    "pushRequest": {
+      "type": "object",
+      "required": ["writes"],
+      "properties": {
+        "writes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/write"}}
+      }
+    },
+    "pushResponse": {
+      "type": "object",
+      "required": ["results"],
+      "properties": {
+        "results": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/result"}}
+      }
+    },
+    "changedEvent": {
+      "type": "object",
+      "required": ["feeds"],
+      "properties": {
+        "feeds": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/name"}}
+      }
+    },
+    "capabilitiesResponse": {
+      "type": "object",
+      "required": ["protocol", "receiptDays", "maxWrites", "maxOperations", "maxBytes", "maxPageSize", "subscribe", "feeds", "operations"],
+      "properties": {
+        "protocol": {"const": 1},
+        "receiptDays": {"type": "integer", "minimum": 30},
+        "maxWrites": {"type": "integer", "minimum": 50},
+        "maxOperations": {"type": "integer", "minimum": 100},
+        "maxBytes": {"type": "integer", "minimum": 1048576},
+        "maxPageSize": {"type": "integer", "minimum": 1},
+        "subscribe": {"type": "boolean"},
+        "feeds": {"type": "array", "items": {"$ref": "#/$defs/name"}},
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "versions"],
+            "properties": {
+              "name": {"$ref": "#/$defs/name"},
+              "versions": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}}
+            }
+          }
+        }
+      }
+    },
+    "errorResponse": {
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code"],
+          "properties": {"code": {"$ref": "#/$defs/code"}}
+        }
+      }
+    }
+  }
+}

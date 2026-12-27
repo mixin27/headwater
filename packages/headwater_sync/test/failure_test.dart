@@ -461,6 +461,46 @@ void main() {
     expect((await device.sync.entry('2'))!.failureCode, 'unreadable_answer');
   });
 
+  test('a write that the server cannot take now waits by itself', () async {
+    var isBroken = true;
+    final sent = <String>[];
+    final device = Device(
+      server,
+      backend: SyncBackend.batched(
+        sendAll: (entries, _) async {
+          sent.addAll(entries.map((entry) => entry.id));
+          return {
+            for (final entry in entries)
+              entry.id: isBroken && entry.id == 'bad'
+                  ? const SendFailed(
+                      TransportFailure(
+                        TransportProblem.rateLimited,
+                        retryAfter: Duration(seconds: 10),
+                      ),
+                    )
+                  : server.handle(entry),
+          };
+        },
+        pull: server.pull,
+        remembersFor: const Duration(days: 1),
+      ),
+    );
+    server.put(const Product('a', stock: 100));
+    await device.sync.add(sell, const Sale('s', 'a'), id: 'bad');
+    await settleAll();
+    for (var i = 0; i < 5; i++) {
+      await device.sync.add(sell, Sale('s$i', 'a'), id: '$i');
+      await settleAll();
+      expect((await device.sync.entry('$i'))!.status, OutboxStatus.confirmed);
+    }
+    expect(sent.where((id) => id == 'bad'), hasLength(1));
+    await device.advance(const Duration(seconds: 9));
+    expect(sent.where((id) => id == 'bad'), hasLength(1));
+    isBroken = false;
+    await device.advance(const Duration(seconds: 2));
+    expect((await device.sync.entry('bad'))!.status, OutboxStatus.confirmed);
+  });
+
   group('signing in', () {
     const signedOut = AccessFailure(AccessProblem.unauthenticated);
 

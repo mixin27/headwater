@@ -1,0 +1,143 @@
+{
+  "about": "A removed record can be created again, and its revision goes on. It never starts below one that was forgotten.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    },
+    {
+      "collection": "products",
+      "id": "2",
+      "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+    }
+  ],
+  "steps": [
+    {"do": "remove", "record": {"collection": "products", "id": "2"}},
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {
+                    "kind": "create",
+                    "id": "2",
+                    "fields": {"id": "2", "name": "Pie", "price": 100, "stock": 1, "cost": 60}
+                  }
+                }
+              ],
+              "bases": [{"collection": "products", "id": "2", "revision": null}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "2",
+                  "revision": "3",
+                  "value": {"id": "2", "name": "Pie", "price": 100, "stock": 1, "cost": 60}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-2",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {"kind": "remove", "id": "2", "fields": {}}
+                }
+              ],
+              "bases": [{"collection": "products", "id": "2", "revision": "3"}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-2",
+              "status": "applied",
+              "records": [{"collection": "products", "id": "2", "revision": "4", "removed": true}]
+            }
+          ]
+        }
+      }
+    },
+    {"do": "forget"},
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-3",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {
+                    "kind": "create",
+                    "id": "2",
+                    "fields": {"id": "2", "name": "Pie", "price": 100, "stock": 1, "cost": 60}
+                  }
+                }
+              ],
+              "bases": [{"collection": "products", "id": "2", "revision": null}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-3",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "2",
+                  "revision": "5",
+                  "value": {"id": "2", "name": "Pie", "price": 100, "stock": 1, "cost": 60}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

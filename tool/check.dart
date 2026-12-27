@@ -59,6 +59,17 @@ final suites = <String, Map<String, Step>>{
       'web ${p.basename(dir)}': () => run(['test', '-p', 'node'], dir),
   },
   'consumer': {'consumer': consumer},
+  'protocol': {
+    'protocol types': () => npm(['run', 'typecheck']),
+    'protocol server': () => npm(['test']),
+    'protocol client': () => run([
+      'test',
+      '--run-skipped',
+      '--tags',
+      'node',
+    ], p.join(root.path, 'packages', 'headwater_protocol')),
+    'protocol package': serverPackage,
+  },
   'apps': {
     for (final app in apps) 'app ${p.basename(app)}': () => checkApp(app),
   },
@@ -108,6 +119,14 @@ Future<void> main(List<String> arguments) async {
     }
   }
 
+  if (!Platform.environment.containsKey('HEADWATER_TEST_DATABASE') &&
+      waiting.any((step) => step.key.startsWith('protocol'))) {
+    stdout.writeln(
+      'NOT RUN: tests with PostgreSQL, because HEADWATER_TEST_DATABASE is not '
+      'set. See CONTRIBUTING.md.',
+    );
+  }
+
   // A few steps at a time, to leave the machine usable.
   final workers = (Platform.numberOfProcessors ~/ 2).clamp(1, 4);
   await Future.wait([for (var i = 0; i < workers; i++) worker()]);
@@ -122,6 +141,48 @@ Future<String?> checkApp(String app) async {
       await run(['analyze', '--fatal-infos'], directory) ??
       await run(['test'], directory, flutter);
 }
+
+final _server = p.join(root.path, 'server', 'node');
+
+/// Installs what the server needs for its tests, once.
+final Future<String?> _npmReady = () async {
+  final lock = File(p.join(_server, 'package-lock.json'));
+  final installed = File(p.join(_server, 'node_modules', '.package-lock.json'));
+  if (installed.existsSync() &&
+      !lock.lastModifiedSync().isAfter(installed.lastModifiedSync())) {
+    return null;
+  }
+  return run(['ci', '--ignore-scripts'], _server, 'npm');
+}();
+
+Future<String?> npm(List<String> arguments) async =>
+    await _npmReady ?? await run(arguments, _server, 'npm');
+
+/// Builds the server package and loads it as an app would.
+Future<String?> serverPackage() async =>
+    await npm(['run', 'build']) ??
+    await run(
+      [
+        '--input-type=module',
+        '--eval',
+        '''
+import { SyncServer } from 'headwater-server';
+import { MemoryStore } from 'headwater-server/testing';
+import { PostgresStore } from 'headwater-server/postgres';
+new PostgresStore({});
+const sync = new SyncServer({
+  store: new MemoryStore(),
+  authenticate: () => ({ partition: 'a', principal: 'b' }),
+  feeds: { a: { collections: ['a'] } },
+  operations: {},
+});
+const answer = await sync.handle(new Request('http://a/sync/v1/pull?feed=a'));
+if (answer.status !== 200) process.exit(1);
+''',
+      ],
+      _server,
+      'node',
+    );
 
 bool usesFlutter(String directory) =>
     flutterPackages.contains(p.basename(directory));
@@ -178,11 +239,15 @@ dependencies:
   headwater_devtools: ${package('headwater_devtools')}
   headwater_drift: ${package('headwater_drift')}
   headwater_entities: ${package('headwater_entities')}
+  headwater_protocol: ${package('headwater_protocol')}
   headwater_realtime: ${package('headwater_realtime')}
   headwater_sync: ${package('headwater_sync')}
 dependency_overrides:
   headwater: ${package('headwater')}
   headwater_core: ${package('headwater_core')}
+  headwater_dio: ${package('headwater_dio')}
+  headwater_realtime: ${package('headwater_realtime')}
+  headwater_sync: ${package('headwater_sync')}
 ''');
     final web = File(p.join(work.path, 'bin', 'web.dart'))
       ..createSync(recursive: true)
@@ -193,6 +258,7 @@ import 'package:headwater_dio/headwater_dio.dart';
 import 'package:headwater_devtools/headwater_devtools.dart';
 import 'package:headwater_drift/headwater_drift.dart';
 import 'package:headwater_entities/headwater_entities.dart';
+import 'package:headwater_protocol/headwater_protocol.dart';
 import 'package:headwater_realtime/headwater_realtime.dart';
 import 'package:headwater_sync/headwater_sync.dart';
 
@@ -201,6 +267,7 @@ void main() => print([
   DataClient(config: ClientConfig(entities: EntityStore())),
   Dio().fetchQuery<int>,
   DriftCacheStore.new,
+  HeadwaterServer.new,
   LiveHub.new,
   LiveSocket.new,
   SyncEngine.new,

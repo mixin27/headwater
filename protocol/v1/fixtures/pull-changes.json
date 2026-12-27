@@ -1,0 +1,196 @@
+{
+  "about": "A record that changed several times appears once, with its newest data and this user's writes. Other users' writes are not named.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    },
+    {
+      "collection": "products",
+      "id": "2",
+      "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+    }
+  ],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop"}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "1",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+            },
+            {
+              "collection": "products",
+              "id": "2",
+              "revision": "1",
+              "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+            }
+          ],
+          "cursor": {"$save": "a"},
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "2",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 8, "cost": 60}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-1",
+                  "revision": "1",
+                  "value": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "ben",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-2",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-2", "product": "1", "count": 1}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-2",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "3",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 7}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-2",
+                  "revision": "1",
+                  "value": {"id": "s-2", "product": "1", "count": 1}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "cursor": {"$use": "a"}}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "3",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 7, "cost": 60},
+              "writes": ["w-1"]
+            },
+            {
+              "collection": "sales",
+              "id": "s-1",
+              "revision": "1",
+              "value": {"id": "s-1", "product": "1", "count": 2},
+              "writes": ["w-1"]
+            },
+            {
+              "collection": "sales",
+              "id": "s-2",
+              "revision": "1",
+              "value": {"id": "s-2", "product": "1", "count": 1}
+            }
+          ],
+          "cursor": {"$save": "b"},
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "do": "put",
+      "record": {
+        "collection": "products",
+        "id": "2",
+        "value": {"id": "2", "name": "Cake", "price": 120, "stock": 4, "cost": 60}
+      }
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "cursor": {"$use": "b"}}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "2",
+              "revision": "2",
+              "value": {"id": "2", "name": "Cake", "price": 120, "stock": 4, "cost": 60}
+            }
+          ],
+          "cursor": {"$save": "c"},
+          "hasMore": false
+        }
+      }
+    }
+  ]
+}

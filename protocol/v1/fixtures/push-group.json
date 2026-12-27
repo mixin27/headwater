@@ -1,0 +1,179 @@
+{
+  "about": "The operations of a write happen together or not at all. A record that changes twice rises by one revision.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    },
+    {
+      "collection": "products",
+      "id": "2",
+      "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+    }
+  ],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop"}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "1",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+            },
+            {
+              "collection": "products",
+              "id": "2",
+              "revision": "1",
+              "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+            }
+          ],
+          "cursor": {"$save": "a"},
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 1}
+                },
+                {"name": "pay", "version": 1, "input": {"sale": "s-1", "amount": 0}}
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {"results": [{"id": "w-1", "status": "rejected", "code": "no_money"}]}
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-2",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-2", "product": "1", "count": 1}
+                },
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-3", "product": "1", "count": 2}
+                },
+                {"name": "pay", "version": 1, "input": {"sale": "s-2", "amount": 300}}
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-2",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "2",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 7, "cost": 60}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-2",
+                  "revision": "1",
+                  "value": {"id": "s-2", "product": "1", "count": 1}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-3",
+                  "revision": "1",
+                  "value": {"id": "s-3", "product": "1", "count": 2}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-3",
+              "operations": [{"name": "pay", "version": 1, "input": {"sale": "s-2", "amount": 5}}],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {"status": 200, "body": {"results": [{"id": "w-3", "status": "applied", "records": []}]}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "cursor": {"$use": "a"}}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "2",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 7, "cost": 60},
+              "writes": ["w-2"]
+            },
+            {
+              "collection": "sales",
+              "id": "s-2",
+              "revision": "1",
+              "value": {"id": "s-2", "product": "1", "count": 1},
+              "writes": ["w-2"]
+            },
+            {
+              "collection": "sales",
+              "id": "s-3",
+              "revision": "1",
+              "value": {"id": "s-3", "product": "1", "count": 2},
+              "writes": ["w-2"]
+            }
+          ],
+          "cursor": {"$save": "b"},
+          "hasMore": false
+        }
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 # ADR 3: Commands and atomic groups
 
 Status: accepted, 2026-12-26. The client side is built, see
-[ADR 8](0008-offline-writes.md). The server side comes with M8.
+[ADR 8](0008-offline-writes.md). The server side is [ADR 10](0010-sync-protocol.md).
 
 The spec offers only create, patch and delete, with a separate result for each
 operation. That is unsafe for a point of sale:

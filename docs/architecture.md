@@ -12,6 +12,7 @@ page and the [ADRs](adr/) override it where they differ.
 | `headwater_entities` | core | Shared records, which version wins, indexes |
 | `headwater_realtime` | `headwater` | Live topics, recovery, buffers, shared sockets |
 | `headwater_sync` | `headwater` | Outbox, commands, groups, conflicts, reading changes |
+| `headwater_protocol` | `headwater`, `headwater_dio`, `headwater_realtime`, `headwater_sync` | The protocol's client: requests, results, hints |
 | `headwater_devtools` | `headwater` | Recorder, reports, answers for DevTools |
 | `headwater_tracelens` | core, `tracelens` | Spans in TraceLens |
 | `headwater_dio` | core, `dio`, `http_parser` | HTTP requests, cache headers, failure mapping |
@@ -24,6 +25,10 @@ newer Flutter. They resolve their own dependencies, like a user's app.
 `benchmarks` is in the workspace and is never published. `devtools_extension` is
 the source of the tab in DevTools. It is outside the workspace for the same
 reason, and its compiled form is a part of `headwater_devtools`.
+
+`protocol/v1` holds the messages and fixtures that clients and servers share.
+`server/node` is a server in TypeScript with its own lock file. Nothing in
+`packages` depends on either, only tests do.
 
 Adapters depend on core only. `tool/src/boundaries.dart` holds the allowed
 dependencies.
@@ -71,6 +76,17 @@ dependencies.
   reservation is still the worker's own.
 - Nothing is repeated unless the server can recognize it, or it surely never
   left the device. See [ADR 8](adr/0008-offline-writes.md).
+
+## How a server stays correct
+
+- All writes of one partition take one lock. So changes become visible in the
+  order of their positions, and a write that arrives twice finds its receipt.
+- Records, the list of changes and the receipt are saved in one transaction. If
+  nobody knows whether it was saved, the device is told so.
+- The list of changes names records, not their data. A page has the newest data,
+  and all of the reader's own writes that this data contains.
+- What a user may see is decided for each answer, also for an old receipt. See
+  [ADR 10](adr/0010-sync-protocol.md).
 
 ## How diagnostics stay private
 
@@ -121,3 +137,4 @@ to free its slot while it waits, and to find queries that wait for each other.
 - [ADR 8](adr/0008-offline-writes.md): offline writes and conflicts
 - [ADR 9](adr/0009-diagnostics-and-adaptive-policies.md): events, DevTools and
   adaptive policies
+- [ADR 10](adr/0010-sync-protocol.md): the sync protocol and the Node.js server

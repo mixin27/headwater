@@ -1,0 +1,29 @@
+{
+  "about": "The server says what it supports. Limits can be higher than here.",
+  "seed": [],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/capabilities"},
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "receiptDays": {"$any": "number"},
+          "maxWrites": {"$any": "number"},
+          "maxOperations": {"$any": "number"},
+          "maxBytes": {"$any": "number"},
+          "maxPageSize": {"$any": "number"},
+          "subscribe": {"$any": "boolean"},
+          "feeds": ["shop"],
+          "operations": [
+            {"name": "sell", "versions": [1]},
+            {"name": "pay", "versions": [1]},
+            {"name": "products.edit", "versions": [1]},
+            {"name": "break", "versions": [1]}
+          ]
+        }
+      }
+    }
+  ]
+}

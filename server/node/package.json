@@ -1,0 +1,58 @@
+{
+  "name": "headwater-server",
+  "version": "0.1.0-dev.1",
+  "private": true,
+  "description": "The server side of headwater's offline sync for Node.js. Applies each write once, lists changes in order and stores both in PostgreSQL.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mixin27/headwater.git",
+    "directory": "server/node"
+  },
+  "bugs": "https://github.com/mixin27/headwater/issues",
+  "homepage": "https://github.com/mixin27/headwater/tree/main/server/node",
+  "keywords": [
+    "offline",
+    "sync",
+    "outbox",
+    "flutter",
+    "postgresql"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "src",
+    "CHANGELOG.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "default": "./dist/postgres.js"
+    },
+    "./testing": {
+      "types": "./dist/memory.d.ts",
+      "default": "./dist/memory.js"
+    }
+  },
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "test": "node --test --test-timeout=30000 \"test/*.test.ts\"",
+    "example": "node example/shop.ts",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "ajv": "^8.21.0",
+    "pg": "^8.23.1",
+    "typescript": "^7.1.2"
+  }
+}

@@ -21,7 +21,19 @@ dart run tool/check.dart
 ```
 
 This runs every check CI runs on the current SDK. Use `--suite <name>` for one
-of them, and `--help` for the list. The `web` suite needs Node.js.
+of them, and `--help` for the list. The `web` and `protocol` suites need Node.js
+22.18 or later.
+
+The tests of the server with PostgreSQL run only if you name a database. Each one
+uses a schema of its own and removes it. This starts a database for them:
+
+```bash
+docker run --rm --detach --publish 127.0.0.1:5433:5432 --env POSTGRES_PASSWORD=test postgres:18-alpine
+```
+
+```bash
+HEADWATER_TEST_DATABASE=postgres://postgres:test@127.0.0.1:5433/postgres dart run tool/check.dart --suite protocol
+```
 
 - Add tests for the behavior you change. Use `FakeClock` and futures the test
   controls. Do not wait for real time.
@@ -29,6 +41,16 @@ of them, and `--help` for the list. The `web` suite needs Node.js.
 - Document public API, including how it fails.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for titles,
   such as `fix(headwater): keep waiting reads after invalidate`.
+
+## The protocol and the server
+
+`protocol/v1` describes how devices and a server talk. `server/node` is the
+server, and `headwater_protocol` the client. Both are tested with the fixtures in
+`protocol/v1/fixtures`.
+
+- Version 1 does not change in a way that breaks an old device or server. New
+  fields must be optional. Anything else needs a new version.
+- To change the behavior, change the fixture first, and see both sides fail.
 
 ## The DevTools extension
 

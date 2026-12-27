@@ -13,4 +13,6 @@
   old.
 - Follow records, unsent writes and progress with `watch`, `watchAll`,
   `watchOutbox`, `watchStatus` and `query`.
+- Let a server find conflicts itself, with `OutboxEntry.checkedRevisions`.
+- If the server cannot handle one write now, only that one waits.
 - Copy records to your app's own tables with `SyncCollection.project`.

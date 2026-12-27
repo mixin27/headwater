@@ -1,0 +1,38 @@
+{
+  "about": "An empty shop is an answer too, and later changes follow its cursor.",
+  "seed": [],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop"}},
+      "response": {"status": 200, "body": {"records": [], "cursor": {"$save": "a"}, "hasMore": false}}
+    },
+    {
+      "do": "put",
+      "record": {
+        "collection": "products",
+        "id": "1",
+        "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+      }
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "cursor": {"$use": "a"}}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "1",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+            }
+          ],
+          "cursor": {"$save": "b"},
+          "hasMore": false
+        }
+      }
+    }
+  ]
+}

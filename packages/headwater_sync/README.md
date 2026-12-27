@@ -89,6 +89,9 @@ that one is refused, this one is too.
 
 ## What your server has to do
 
+This is for your own API. For a ready-made server, see
+[headwater_protocol](https://pub.dev/packages/headwater_protocol).
+
 | For | The server |
 |---|---|
 | No double sales | Remembers the result for each `entry.id`, and returns it again when the ID comes back. Set `remembersFor` to how long |

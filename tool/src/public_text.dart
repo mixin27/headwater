@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -41,11 +42,15 @@ List<String> checkPublicText(Directory root) {
     if (parts.first == 'docs') continue;
     if (RegExp(r'^(README|CHANGELOG).*\.md$').hasMatch(name)) {
       check(file.path, file.readAsStringSync());
+    } else if (name == 'package.json') {
+      final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+      check(file.path, '${json['description']}');
     } else if (name == 'pubspec.yaml') {
       final yaml = loadYaml(file.readAsStringSync()) as YamlMap;
       check(file.path, '${yaml['description']}');
-    } else if (name.endsWith('.dart') &&
+    } else if ((name.endsWith('.dart') || name.endsWith('.ts')) &&
         (parts.contains('lib') ||
+            parts.contains('src') && parts.first == 'server' ||
             parts.contains('example') ||
             parts.first == 'examples')) {
       check(file.path, file.readAsStringSync());
@@ -54,11 +59,15 @@ List<String> checkPublicText(Directory root) {
   return problems;
 }
 
+const _ignored = {'build', 'dist', 'node_modules'};
+
 Iterable<File> _files(Directory directory) sync* {
   for (final entity in directory.listSync(followLinks: false)) {
     final name = p.basename(entity.path);
     if (entity is File) yield entity;
-    if (entity is Directory && !name.startsWith('.') && name != 'build') {
+    if (entity is Directory &&
+        !name.startsWith('.') &&
+        !_ignored.contains(name)) {
       yield* _files(entity);
     }
   }

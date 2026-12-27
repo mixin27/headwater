@@ -1,0 +1,67 @@
+{
+  "about": "Requests that make no sense are refused as a whole.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    }
+  ],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {"method": "POST", "path": "/v1/push", "text": "{"},
+      "response": {"status": 400, "body": {"error": {"code": "invalid_request"}}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "POST", "path": "/v1/push", "text": "[]"},
+      "response": {"status": 400, "body": {"error": {"code": "invalid_request"}}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "POST", "path": "/v1/push", "body": {"writes": []}},
+      "response": {"status": 400, "body": {"error": {"code": "invalid_request"}}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "POST", "path": "/v1/push", "body": {"writes": [{"operations": []}]}},
+      "response": {"status": 400, "body": {"error": {"code": "invalid_request"}}}
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "text": "{}",
+        "headers": {"content-type": "text/plain"}
+      },
+      "response": {"status": 415, "body": {"error": {"code": "unsupported_media_type"}}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull"},
+      "response": {"status": 400, "body": {"error": {"code": "invalid_request"}}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "limit": "-1"}},
+      "response": {"status": 400, "body": {"error": {"code": "invalid_request"}}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "stars"}},
+      "response": {"status": 404, "body": {"error": {"code": "unknown_feed"}}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/stars"},
+      "response": {"status": 404, "body": {"error": {"code": "not_found"}}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/push"},
+      "response": {"status": 405, "body": {"error": {"code": "method_not_allowed"}}}
+    }
+  ]
+}

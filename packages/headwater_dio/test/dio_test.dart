@@ -2,6 +2,7 @@
 library;
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:headwater/headwater.dart';
@@ -31,6 +32,57 @@ void main() {
       options: plain,
     ),
   );
+
+  group('a connection that breaks counts as interrupted', () {
+    const head = 'HTTP/1.1 200 OK\r\nContent-Length: 100\r\n';
+    for (final (name, answer, isReset) in [
+      ('before the answer', '', false),
+      ('in the headers', head, false),
+      ('in the body', '$head\r\n{"a":', false),
+      ('by a reset', '', true),
+      ('by a reset in the body', '$head\r\n{"a":', true),
+    ]) {
+      test(name, () async {
+        final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(server.close);
+        server.listen((socket) {
+          Future<void> breakOff() async {
+            socket.write(answer);
+            await socket.flush();
+            // Closing with unread data or no linger time resets it.
+            if (isReset) {
+              socket.setRawOption(
+                RawSocketOption(
+                  Platform.isMacOS ? 0xffff : 1,
+                  Platform.isMacOS ? 0x80 : 13,
+                  Uint8List.fromList([1, 0, 0, 0, 0, 0, 0, 0]),
+                ),
+              );
+            }
+            socket.destroy();
+          }
+
+          socket.listen((_) => breakOff().ignore(), onError: (_) {});
+        });
+        Object? error;
+        try {
+          await dio.post<Object?>('http://127.0.0.1:${server.port}', data: '1');
+        } on DioException catch (exception) {
+          error = describeDioException(exception);
+        }
+        expect(
+          error,
+          isA<TransportFailure>()
+              .having(
+                (it) => it.problem,
+                'problem',
+                TransportProblem.interrupted,
+              )
+              .having((it) => it.mayHaveBeenApplied, 'may be applied', isTrue),
+        );
+      }, testOn: isReset ? '!windows' : null);
+    }
+  });
 
   group('with a client and a JSON API', () {
     late HttpServer server;

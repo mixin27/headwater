@@ -1,0 +1,80 @@
+{
+  "about": "The stream says that it is ready, and then that something changed. Another shop's changes are not mentioned.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    }
+  ],
+  "steps": [
+    {"as": "anna", "listen": {"feeds": ["shop"]}},
+    {"events": [{"event": "ready", "data": {}}]},
+    {
+      "do": "put",
+      "record": {
+        "collection": "products",
+        "id": "1",
+        "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+      },
+      "shop": "2"
+    },
+    {
+      "do": "put",
+      "record": {
+        "collection": "products",
+        "id": "1",
+        "value": {"id": "1", "name": "Tea", "price": 100, "stock": 9, "cost": 60}
+      }
+    },
+    {"events": [{"event": "changed", "data": {"feeds": ["shop"]}}]},
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "3",
+                  "value": {"id": "1", "name": "Tea", "price": 100, "stock": 7, "cost": 60}
+                },
+                {
+                  "collection": "sales",
+                  "id": "s-1",
+                  "revision": "1",
+                  "value": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {"events": [{"event": "changed", "data": {"feeds": ["shop"]}}]}
+  ]
+}

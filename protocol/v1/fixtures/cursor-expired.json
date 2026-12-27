@@ -1,0 +1,83 @@
+{
+  "about": "A cursor is refused if changes after it were dropped, or if it is not this session's. A new read from the start works.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    },
+    {
+      "collection": "products",
+      "id": "2",
+      "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+    }
+  ],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop"}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "1",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+            },
+            {
+              "collection": "products",
+              "id": "2",
+              "revision": "1",
+              "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+            }
+          ],
+          "cursor": {"$save": "a"},
+          "hasMore": false
+        }
+      }
+    },
+    {"do": "remove", "record": {"collection": "products", "id": "2"}},
+    {"do": "forget"},
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "cursor": {"$use": "a"}}},
+      "response": {"status": 410, "body": {"error": {"code": "cursor_expired"}}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop"}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "1",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+            }
+          ],
+          "cursor": {"$save": "b"},
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "cursor": {"$use": "b"}}},
+      "response": {"status": 200, "body": {"records": [], "cursor": {"$save": "c"}, "hasMore": false}}
+    },
+    {
+      "as": "carl",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "cursor": {"$use": "b"}}},
+      "response": {"status": 410, "body": {"error": {"code": "cursor_expired"}}}
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "cursor": "nonsense"}},
+      "response": {"status": 410, "body": {"error": {"code": "cursor_expired"}}}
+    }
+  ]
+}

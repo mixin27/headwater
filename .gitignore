@@ -12,6 +12,10 @@ pubspec_overrides.yaml
 **/android/.gradle/
 **/android/local.properties
 
+# Node.js
+node_modules/
+dist/
+
 # Coverage and benchmark output
 coverage/
 benchmarks/results/

@@ -1,0 +1,72 @@
+{
+  "about": "A refusal is remembered too, even if the write would be possible now.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 1, "cost": 60}
+    }
+  ],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {"results": [{"id": "w-1", "status": "rejected", "code": "sold_out"}]}
+      }
+    },
+    {
+      "do": "put",
+      "record": {
+        "collection": "products",
+        "id": "1",
+        "value": {"id": "1", "name": "Tea", "price": 100, "stock": 9, "cost": 60}
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "sell",
+                  "version": 1,
+                  "input": {"id": "s-1", "product": "1", "count": 2}
+                }
+              ],
+              "bases": []
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {"results": [{"id": "w-1", "status": "rejected", "code": "sold_out"}]}
+      }
+    }
+  ]
+}

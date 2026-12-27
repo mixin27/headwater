@@ -138,6 +138,9 @@ SourceFailure describeDioException(DioException exception) {
     // Dio adds types in minor versions, so the rest is not listed.
     // ignore: no_default_cases
     default:
+      if (saysConnectionBroke(exception)) {
+        return TransportFailure(TransportProblem.interrupted, cause: exception);
+      }
       if (exception.error is FormatException) {
         return DataFormatFailure(cause: exception);
       }

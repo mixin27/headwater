@@ -1,0 +1,250 @@
+{
+  "about": "An edit is refused if the record is not as the client knew it. The answer has the current state.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    },
+    {
+      "collection": "products",
+      "id": "2",
+      "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+    }
+  ],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-1",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {"kind": "change", "id": "1", "fields": {"price": 110}}
+                }
+              ],
+              "bases": [{"collection": "products", "id": "1", "revision": "1"}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-1",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "2",
+                  "value": {"id": "1", "name": "Tea", "price": 110, "stock": 10, "cost": 60}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-2",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {"kind": "change", "id": "1", "fields": {"price": 120}}
+                }
+              ],
+              "bases": [{"collection": "products", "id": "1", "revision": "1"}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-2",
+              "status": "conflict",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "2",
+                  "value": {"id": "1", "name": "Tea", "price": 110, "stock": 10, "cost": 60}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-3",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {"kind": "change", "id": "1", "fields": {"price": 120}}
+                }
+              ],
+              "bases": [{"collection": "products", "id": "1", "revision": "2"}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-3",
+              "status": "applied",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "1",
+                  "revision": "3",
+                  "value": {"id": "1", "name": "Tea", "price": 120, "stock": 10, "cost": 60}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-4",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {"kind": "create", "id": "2", "fields": {"id": "2", "name": "Pie"}}
+                }
+              ],
+              "bases": [{"collection": "products", "id": "2", "revision": null}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-4",
+              "status": "conflict",
+              "records": [
+                {
+                  "collection": "products",
+                  "id": "2",
+                  "revision": "1",
+                  "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {"do": "remove", "record": {"collection": "products", "id": "2"}},
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-5",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {"kind": "change", "id": "2", "fields": {"price": 1}}
+                }
+              ],
+              "bases": [{"collection": "products", "id": "2", "revision": "1"}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-5",
+              "status": "conflict",
+              "records": [{"collection": "products", "id": "2", "revision": "2", "removed": true}]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "POST",
+        "path": "/v1/push",
+        "body": {
+          "writes": [
+            {
+              "id": "w-6",
+              "operations": [
+                {
+                  "name": "products.edit",
+                  "version": 1,
+                  "input": {"kind": "change", "id": "9", "fields": {"price": 1}}
+                }
+              ],
+              "bases": [{"collection": "products", "id": "9", "revision": "4"}]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "id": "w-6",
+              "status": "conflict",
+              "records": [{"collection": "products", "id": "9", "removed": true}]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

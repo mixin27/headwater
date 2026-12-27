@@ -2,8 +2,8 @@
 
 Maintainer document. Do not link to it from public text.
 
-**Now:** M7 is built and waits for review. **Next:** M8, after approval. Its first
-test: the Dart client and the Node.js SDK agree on every shared fixture.
+**Now:** M8 is built and waits for review. **Next:** M9, after approval. Its first
+test: the conformance runner passes the Node.js server and finds planted bugs in it.
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
@@ -15,12 +15,40 @@ test: the Dart client and the Node.js SDK agree on every shared fixture.
 | M5 | Live topics, gap recovery, bounded buffers. Live preview | `headwater_realtime` | Done locally. Not run on Android |
 | M6 | Outbox, commands, groups, conflicts, `examples/pos_register`. Offline preview | `headwater_sync` | Done locally. Not run on Android |
 | M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | Done locally. Not run on Android |
-| M8 | Protocol v1, fixtures, Node.js SDK | server project | |
+| M8 | Protocol v1, fixtures, Node.js SDK | `headwater_protocol`, `server/node` (npm: `headwater-server`) | Done locally |
 | M9 | Dart server SDK, conformance runner | server package | |
 | M10 | Platform hardening, API audit, stable releases | | |
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
+
+## Evidence: M8, 2026-12-27
+
+Same machine and SDKs as below, Node.js 24.21.0, PostgreSQL 18.6. Decisions:
+[ADR 10](adr/0010-sync-protocol.md).
+
+| Requirement | Evidence |
+|---|---|
+| First test | The 18 fixtures (93 steps) in `protocol/v1/fixtures`: `fixtures.test.ts` in memory and in PostgreSQL, `fixtures_test.dart` for the client |
+| Replay after a restart | `node_server_test.dart`: two tills sell while the server is killed 8 times. Each sale counts once, and both tills have all of them |
+| Expired cursor, lost access, mixed results | Fixtures, and `node_server_test.dart` against the process |
+| Poor connection | A quarter of the requests and a quarter of the answers are lost, 5 seeds. Repeated 60 times without a failure |
+| The same write at the same time | `postgres.test.ts`: many copies on two servers happen once |
+| Paging while others write | `postgres.test.ts`: 150 writes at the same time, no change is skipped |
+| Connection lost at the commit | `postgres.test.ts`: before and after it, the result is `unknown`, and the next try is right |
+| Many devices connect again | 100 followers after a restart: half of them need more than a second |
+| Random histories | 300 seeds in memory, 40 in PostgreSQL |
+| Planted bugs | 54 in the server, client and engine. 8 were missed at first. Tests were added for 5. One was hidden by an option of the script that planted them, and two change nothing that can be seen: a page that is longer than asked, and a check that repeats what cancelling does |
+
+Found on the way: a connection that broke in the middle of an answer counted as an
+error of the source in `headwater_dio`. After five attempts, sales became
+`uncertain`. Under load, about half of the runs of the crash test showed it. After
+the fix, 18 of 18 pass.
+
+Not tested: a proxy or pooler in front, PostgreSQL before 18, Node.js 22, Express
+itself (only a request whose body was read before), and long runs.
+
+- `dart run tool/check.dart`: all 40 steps pass with PostgreSQL, in about 105 seconds.
 
 ## Evidence: M7, 2026-12-27
 

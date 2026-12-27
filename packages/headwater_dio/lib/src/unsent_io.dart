@@ -10,3 +10,12 @@ bool provesUnsent(DioException exception) =>
     exception.type == DioExceptionType.connectionTimeout ||
     exception.type == DioExceptionType.connectionError &&
         exception.error is SocketException;
+
+/// Whether [exception] says that the connection broke.
+///
+/// Dio has no type of its own for a connection that is reset or that ends in the
+/// middle of an answer.
+bool saysConnectionBroke(DioException exception) => switch (exception.error) {
+  SocketException() || HttpException() || TlsException() => true,
+  _ => false,
+};

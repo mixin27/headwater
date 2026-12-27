@@ -1,0 +1,122 @@
+{
+  "about": "Reading from the start returns what exists, page by page. What changes meanwhile follows, and so does a record that is removed after it was read.",
+  "seed": [
+    {
+      "collection": "products",
+      "id": "1",
+      "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+    },
+    {
+      "collection": "products",
+      "id": "2",
+      "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+    },
+    {
+      "collection": "products",
+      "id": "3",
+      "value": {"id": "3", "name": "Milk", "price": 100, "stock": 7, "cost": 60}
+    }
+  ],
+  "steps": [
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "limit": "2"}},
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "1",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 10, "cost": 60}
+            },
+            {
+              "collection": "products",
+              "id": "2",
+              "revision": "1",
+              "value": {"id": "2", "name": "Cake", "price": 100, "stock": 4, "cost": 60}
+            }
+          ],
+          "cursor": {"$save": "a"},
+          "hasMore": true
+        }
+      }
+    },
+    {
+      "do": "put",
+      "record": {
+        "collection": "products",
+        "id": "1",
+        "value": {"id": "1", "name": "Tea", "price": 100, "stock": 9, "cost": 60}
+      }
+    },
+    {"do": "remove", "record": {"collection": "products", "id": "2"}},
+    {
+      "do": "put",
+      "record": {
+        "collection": "products",
+        "id": "0",
+        "value": {"id": "0", "name": "Water", "price": 100, "stock": 5, "cost": 60}
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "GET",
+        "path": "/v1/pull",
+        "query": {"feed": "shop", "cursor": {"$use": "a"}, "limit": "2"}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "3",
+              "revision": "1",
+              "value": {"id": "3", "name": "Milk", "price": 100, "stock": 7, "cost": 60}
+            }
+          ],
+          "cursor": {"$save": "b"},
+          "hasMore": true
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {
+        "method": "GET",
+        "path": "/v1/pull",
+        "query": {"feed": "shop", "cursor": {"$use": "b"}, "limit": "10"}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "records": [
+            {
+              "collection": "products",
+              "id": "1",
+              "revision": "2",
+              "value": {"id": "1", "name": "Tea", "price": 100, "stock": 9, "cost": 60}
+            },
+            {"collection": "products", "id": "2", "revision": "2", "removed": true},
+            {
+              "collection": "products",
+              "id": "0",
+              "revision": "1",
+              "value": {"id": "0", "name": "Water", "price": 100, "stock": 5, "cost": 60}
+            }
+          ],
+          "cursor": {"$save": "c"},
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "as": "anna",
+      "request": {"method": "GET", "path": "/v1/pull", "query": {"feed": "shop", "cursor": {"$use": "c"}}},
+      "response": {"status": 200, "body": {"records": [], "cursor": {"$save": "d"}, "hasMore": false}}
+    }
+  ]
+}
