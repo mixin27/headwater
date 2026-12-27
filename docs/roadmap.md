@@ -3,8 +3,8 @@
 Maintainer document. Do not link to it from public text.
 
 **Now:** M9 is built and waits for review. **Next:** M10, after approval: platform
-hardening, API audit, stable releases. Known before it starts: the `headwater_drift`
-bug below, and no run on Android or in GitHub's CI so far.
+hardening, API audit, stable releases. Known before it starts: `DriftCacheStore` does
+not wait for a locked database, see below, and no run on Android or in GitHub's CI so far.
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
@@ -48,11 +48,28 @@ Bugs found and fixed:
   because of another test. Each test now has a database of its own.
 - Runner: `same-content` passed if a server answered nonsense twice.
 
-Found and not fixed: in `headwater_drift`, `DriftSyncStore.write` can fail with "database
-is locked" at the commit, if another connection reads at that moment. `_whenFree` only
-tries again before the action starts. `two connections do not write at the same time`
-fails because of it now and then under load, in 1 of 4 repeated runs. In an app, it needs a
-second connection to the file, such as a background task.
+Found here and fixed afterwards: in `headwater_drift`, `DriftSyncStore.write` could fail
+with "database is locked" at the commit, if another connection to the file, such as one of
+a background task, read at that moment. Now the store runs the whole transaction again,
+for up to five seconds. See [ADR 8](adr/0008-offline-writes.md).
+
+- Drift 2.34.0 and 2.36.0 roll back after a failed commit. If that fails too, the write is
+  not repeated.
+- `a write waits and is saved once` in `sync_store_test.dart` failed before the fix. The
+  other connection stops reading only after a commit was refused.
+- `a write that the store runs again counts once` in `outbox_test.dart`. All 111 tests of
+  `headwater_sync` also passed in a copy where every write ran twice.
+- `sync_store_test.dart` passed 30 times in a row, with a load average of about 85 on 8
+  cores. `dart run tool/check.dart`: all 45 steps pass with PostgreSQL 18.6. Without
+  `HEADWATER_TEST_DATABASE`, `protocol shared database` and `protocol client` fail.
+- A connection that reads for longer than five seconds still makes the write fail, and
+  nothing is saved. Not tested: `sqflite` and web executors with two connections.
+
+Found and not fixed: `DriftCacheStore` does not wait at all. If another connection holds
+the database and the app set no `busy_timeout`, then `write`, `invalidate`, `remove`,
+`clear` and `prune` fail at once. No unsent write is lost. But the client passes on only
+the error of `clear`, so after a restart an older copy can show, or one that was marked as
+out of date can count as current.
 
 PostgreSQL: 18.6 for everything, 16 and 17 for the tests of both servers.
 

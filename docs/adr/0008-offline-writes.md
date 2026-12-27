@@ -12,8 +12,15 @@ Status: accepted, 2026-12-27.
   long outbox would be read each time. The contract suite compares it with the
   one in `MemorySyncStore` on random data.
 - The Drift store takes SQLite's write lock before it reads. It waits up to five
-  seconds for another connection, but only before its own work starts. Drift
-  itself does so since 2.34.0, which is therefore the lowest allowed version.
+  seconds for another connection. Drift itself takes the lock first since 2.34.0,
+  which is therefore the lowest allowed version.
+- Another connection that reads makes SQLite refuse the commit, unless the
+  database uses WAL. SQLite then leaves the transaction open and Drift rolls it
+  back, so the store runs all of it again within the same five seconds. Trying
+  only the commit again is not possible through Drift. Work passed to a store must
+  therefore allow a second run. Its own errors are final, and so is a failed
+  rollback, because then nobody knows what was kept. The store does not set
+  `busy_timeout` or WAL. The app owns the database.
 - Tables of an unknown version are refused and never dropped. A cache may be
   dropped, unsent sales may not.
 

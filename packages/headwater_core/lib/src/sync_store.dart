@@ -191,6 +191,10 @@ abstract interface class DurableSyncStore {
 
   /// Runs [action] and saves all of its changes, or none if it throws.
   ///
+  /// If the changes could not be saved because the store was in use, it can undo
+  /// them and run [action] again. Only the last run counts, so [action] must not
+  /// change anything else that a second run would repeat.
+  ///
   /// Writes run one after another, also if they come from several isolates or
   /// processes that share the store. When this completes, the changes survive a
   /// crash of the app.

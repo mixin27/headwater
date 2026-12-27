@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNotNull;
@@ -19,6 +20,30 @@ final class _NoMigration implements QueryExecutorUser {
     QueryExecutor executor,
     OpeningDetails details,
   ) async {}
+}
+
+/// Reports commits that fail.
+final class _Commits extends QueryInterceptor {
+  _Commits({this.canRollBack = true});
+
+  final bool canRollBack;
+  final Completer<Object> firstFailure = Completer();
+
+  @override
+  Future<void> commitTransaction(TransactionExecutor inner) async {
+    try {
+      await super.commitTransaction(inner);
+    } on Object catch (error) {
+      if (!firstFailure.isCompleted) firstFailure.complete(error);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> rollbackTransaction(TransactionExecutor inner) async {
+    await super.rollbackTransaction(inner);
+    if (!canRollBack) throw StateError('The connection is gone');
+  }
 }
 
 void main() {
@@ -108,6 +133,61 @@ void main() {
     );
     expect(runs, 1);
     await other.close();
+  });
+
+  group('while another connection reads at the commit', () {
+    late NativeDatabase other;
+    late DriftSyncStore store;
+    var runs = 0;
+
+    Future<void> prepare(_Commits commits) async {
+      runs = 0;
+      store = DriftSyncStore(
+        HeadwaterDatabase(NativeDatabase(file).interceptWith(commits)),
+      );
+      addTearDown(store.database.close);
+      expect(await store.read((r) => r.entries(scope)), isEmpty);
+      other = NativeDatabase(file);
+      addTearDown(other.close);
+      await other.ensureOpen(_NoMigration());
+      await other.runCustom('BEGIN');
+      await other.runSelect('SELECT * FROM headwater_sync_outbox', const []);
+    }
+
+    // Each run saves a different entry, so a run that is left over shows.
+    Future<String> add() => store.write((writer) async {
+      final id = 'run ${++runs}';
+      final last = await writer.lastSequence(scope);
+      await writer.putEntry(scope, entry(id, last + 1));
+      return id;
+    });
+
+    Future<List<String>> saved() async => [
+      for (final entry in await store.read((r) => r.entries(scope))) entry.id,
+    ];
+
+    test('a write waits and is saved once', () async {
+      final commits = _Commits();
+      await prepare(commits);
+      final adding = add();
+      // Ends the test at once if the write fails instead of waiting.
+      final error = await Future.any([
+        commits.firstFailure.future,
+        adding.then<Object>((_) => 'saved while the other connection read'),
+      ]);
+      expect('$error', contains('database is locked'));
+      await other.runCustom('COMMIT');
+      final id = await adding;
+      expect(await saved(), [id]);
+      expect(runs, greaterThan(1));
+    });
+
+    test('a write that may not be undone is not repeated', () async {
+      await prepare(_Commits(canRollBack: false));
+      await expectLater(add(), throwsA(isA<CouldNotRollBackException>()));
+      expect(runs, 1);
+      await other.runCustom('COMMIT');
+    });
   });
 
   test('tables of a newer version are left alone', () async {

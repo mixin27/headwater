@@ -37,7 +37,8 @@ final class SyncCollection<T> {
   ///
   /// It runs in the same transaction as the change, so both are saved or none.
   /// `null` means that a record is gone. Use only the database in it, not the
-  /// engine.
+  /// engine. It can run again after its changes were undone, because the
+  /// database was in use.
   final Future<void> Function(DataScope scope, Map<String, T?> changes)?
   project;
 

@@ -40,29 +40,35 @@ final class DriftSyncStore implements DurableSyncStore {
       rethrow;
     }
     return _whenFree(
-      (start) => database.transaction(() async {
+      (setFinal) => database.transaction(() async {
         // Older versions of Drift start a transaction without any lock.
         await lock();
-        start();
-        return action();
+        setFinal(true);
+        final result = await action();
+        // Only the commit is left. SQLite refuses it while another connection
+        // reads. Drift then rolls back, so nothing of this run is kept.
+        setFinal(false);
+        return result;
       }),
     );
   });
 
   /// Runs [action] again while another connection, such as one of a background
-  /// task, holds the database. After [action] called `start`, its error is
-  /// final, so nothing happens twice.
+  /// task, holds the database. [action] can say that its errors are final. So
+  /// is a transaction that could not be rolled back, because its changes may
+  /// still be there.
   Future<R> _whenFree<R>(
-    Future<R> Function(void Function() start) action,
+    Future<R> Function(void Function(bool isFinal) setFinal) action,
   ) async {
     final waiting = Stopwatch()..start();
     var delay = const Duration(milliseconds: 5);
     while (true) {
-      var hasStarted = false;
+      var isFinal = false;
       try {
-        return await action(() => hasStarted = true);
+        return await action((value) => isFinal = value);
       } on Object catch (error) {
-        if (hasStarted ||
+        if (isFinal ||
+            error is CouldNotRollBackException ||
             waiting.elapsed > _longestWait ||
             !'$error'.contains('database is locked')) {
           rethrow;

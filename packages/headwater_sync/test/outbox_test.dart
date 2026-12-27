@@ -2,6 +2,30 @@ import 'package:test/test.dart';
 
 import 'support/harness.dart';
 
+/// Undoes every write once and runs it again, like a database that another
+/// connection read at the commit.
+final class _BusyStore implements DurableSyncStore {
+  final MemorySyncStore _store = MemorySyncStore();
+
+  @override
+  Future<R> read<R>(Future<R> Function(SyncReader reader) action) =>
+      _store.read(action);
+
+  @override
+  Future<R> write<R>(Future<R> Function(SyncWriter writer) action) async {
+    const undone = FormatException('undone');
+    try {
+      await _store.write((writer) async {
+        await action(writer);
+        throw undone;
+      });
+    } on FormatException catch (error) {
+      if (!identical(error, undone)) rethrow;
+    }
+    return _store.write(action);
+  }
+}
+
 void main() {
   late ShopServer server;
   setUp(() => server = ShopServer()..put(const Product('a', stock: 10)));
@@ -62,6 +86,38 @@ void main() {
     expect(await device.sync.outbox(), isEmpty);
     await device.sync.add(sell, const Sale('s1', 'a'));
     expect(await device.stock('a'), 9);
+  });
+
+  test('a write that the store runs again counts once', () async {
+    server.put(const Product('a', stock: 10));
+    final observer = RecordingObserver();
+    final client = DataClient(
+      scope: alice,
+      config: ClientConfig(clock: FakeClock(), observers: [observer]),
+    );
+    final sync = SyncEngine(
+      client,
+      store: _BusyStore(),
+      backend: server.backend(),
+      collections: [products, sales],
+      operations: [sell],
+      feeds: everything,
+      policy: const SyncPolicy(pullInterval: null),
+    );
+    addTearDown(() async {
+      await sync.close();
+      await client.close();
+    });
+    await settleAll();
+    final entry = await sync.add(sell, const Sale('s', 'a'));
+    await settleAll();
+    expect(server.applied, [entry.id]);
+    expect((await sync.read(products, 'a'))!.value.stock, 9);
+    expect([for (final entry in await sync.outbox()) entry.id], [entry.id]);
+    expect(
+      observer.events.where((e) => e.kind == DataEventKind.syncQueued),
+      hasLength(1),
+    );
   });
 
   test('an error of the app is passed on, and nothing is saved', () async {
