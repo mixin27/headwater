@@ -16,6 +16,8 @@ import 'support/shop_app.dart';
 /// A server for Node.js and one for Dart use the same tables.
 void main() {
   test('Node.js and Dart can share a database', () async {
+    // Not `skip`, because `--run-skipped` would run it all the same.
+    if (databaseUrl == null) return markTestSkipped('No database');
     final database = await TestDatabase.open();
     final app = ShopApp.inPostgres(database);
     final http = await shelf_io.serve(app.handle, '127.0.0.1', 0);
@@ -76,5 +78,5 @@ void main() {
     final page = (await servers.first.pull())!;
     final stock = page.records.first['value'] as Map<String, Object?>?;
     expect(stock!['stock'], 1000 - 2 * 2 - 2 - 1);
-  }, skip: databaseUrl == null ? 'No database' : false);
+  });
 }

@@ -188,6 +188,8 @@ void _tests() {
   }
 
   test('a server that crashes while tills sell takes each sale once', () async {
+    // Not `skip`, because `--run-skipped` would run it all the same.
+    if (!hasDatabase) return markTestSkipped('No database');
     final server = await ShopServer.start(
       database:
           'headwater_crash_${pid}_${DateTime.now().millisecondsSinceEpoch}',
@@ -228,7 +230,7 @@ void _tests() {
     }
     expect(made, greaterThan(200));
     await server.control({'do': 'close'});
-  }, skip: hasDatabase ? false : 'Needs HEADWATER_TEST_DATABASE');
+  });
 
   test(
     'a till that was away too long reads again and keeps its sales',
