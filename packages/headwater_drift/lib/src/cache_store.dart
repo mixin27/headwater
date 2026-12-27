@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:headwater_core/headwater_core.dart';
 
 import 'outer_zone.dart';
+import 'when_free.dart';
 
 /// A database that holds only headwater's tables.
 ///
@@ -55,7 +56,7 @@ final class DriftCacheStore implements CacheStore {
   Future<void>? _opening;
 
   Future<R> _run<R>(Future<R> Function() action) => _outer.run(() async {
-    final opening = _opening ??= _open();
+    final opening = _opening ??= whenFree((_) => _open());
     try {
       await opening;
     } on Object {
@@ -63,7 +64,9 @@ final class DriftCacheStore implements CacheStore {
       if (identical(_opening, opening)) _opening = null;
       rethrow;
     }
-    return action();
+    // Each action is one statement or transaction, and has the same result if it
+    // runs again.
+    return whenFree((_) => action());
   });
 
   Future<void> _open() => database.transaction(() async {

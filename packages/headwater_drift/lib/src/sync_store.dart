@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:headwater_core/headwater_core.dart';
 
 import 'outer_zone.dart';
+import 'when_free.dart';
 
 /// Keeps synchronized records and unsent writes in a Drift database.
 ///
@@ -31,7 +32,7 @@ final class DriftSyncStore implements DurableSyncStore {
     Future<void> Function() lock,
     Future<R> Function() action,
   ) => _outer.run(() async {
-    final opening = _opening ??= _whenFree((_) => _open());
+    final opening = _opening ??= whenFree((_) => _open());
     try {
       await opening;
     } on Object {
@@ -39,7 +40,7 @@ final class DriftSyncStore implements DurableSyncStore {
       if (identical(_opening, opening)) _opening = null;
       rethrow;
     }
-    return _whenFree(
+    return whenFree(
       (setFinal) => database.transaction(() async {
         // Older versions of Drift start a transaction without any lock.
         await lock();
@@ -52,34 +53,6 @@ final class DriftSyncStore implements DurableSyncStore {
       }),
     );
   });
-
-  /// Runs [action] again while another connection, such as one of a background
-  /// task, holds the database. [action] can say that its errors are final. So
-  /// is a transaction that could not be rolled back, because its changes may
-  /// still be there.
-  Future<R> _whenFree<R>(
-    Future<R> Function(void Function(bool isFinal) setFinal) action,
-  ) async {
-    final waiting = Stopwatch()..start();
-    var delay = const Duration(milliseconds: 5);
-    while (true) {
-      var isFinal = false;
-      try {
-        return await action((value) => isFinal = value);
-      } on Object catch (error) {
-        if (isFinal ||
-            error is CouldNotRollBackException ||
-            waiting.elapsed > _longestWait ||
-            !'$error'.contains('database is locked')) {
-          rethrow;
-        }
-      }
-      await Future<void>.delayed(delay);
-      if (delay < const Duration(milliseconds: 100)) delay *= 2;
-    }
-  }
-
-  static const Duration _longestWait = Duration(seconds: 5);
 
   @override
   Future<R> read<R>(Future<R> Function(SyncReader reader) action) => _run(

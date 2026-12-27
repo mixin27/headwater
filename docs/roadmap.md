@@ -3,8 +3,8 @@
 Maintainer document. Do not link to it from public text.
 
 **Now:** M9 is built and waits for review. **Next:** M10, after approval: platform
-hardening, API audit, stable releases. Known before it starts: `DriftCacheStore` does
-not wait for a locked database, see below, and no run on Android or in GitHub's CI so far.
+hardening, API audit, stable releases. Known before it starts: no run on Android or in
+GitHub's CI so far.
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
@@ -60,16 +60,17 @@ for up to five seconds. See [ADR 8](adr/0008-offline-writes.md).
 - `a write that the store runs again counts once` in `outbox_test.dart`. All 111 tests of
   `headwater_sync` also passed in a copy where every write ran twice.
 - `sync_store_test.dart` passed 30 times in a row, with a load average of about 85 on 8
-  cores. `dart run tool/check.dart`: all 45 steps pass with PostgreSQL 18.6. Without
-  `HEADWATER_TEST_DATABASE`, `protocol shared database` and `protocol client` fail.
+  cores. `dart run tool/check.dart`: all 45 steps pass with PostgreSQL 18.6.
 - A connection that reads for longer than five seconds still makes the write fail, and
   nothing is saved. Not tested: `sqflite` and web executors with two connections.
 
-Found and not fixed: `DriftCacheStore` does not wait at all. If another connection holds
-the database and the app set no `busy_timeout`, then `write`, `invalidate`, `remove`,
-`clear` and `prune` fail at once. No unsent write is lost. But the client passes on only
-the error of `clear`, so after a restart an older copy can show, or one that was marked as
-out of date can count as current.
+`DriftCacheStore` did not wait at all, so a locked database could leave an outdated copy
+for the next start. Now it waits in the same way. The seven tests in the group `waits while
+another connection` in `cache_store_test.dart` failed before. A client still gives up
+after its `storeTimeout`.
+
+- Both store test files passed 30 times in a row, with a load average of about 144 on 8
+  cores. `dart run tool/check.dart`: all 45 steps pass with PostgreSQL 18.6.
 
 PostgreSQL: 18.6 for everything, 16 and 17 for the tests of both servers.
 

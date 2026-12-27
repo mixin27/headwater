@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:headwater/headwater.dart';
 import 'package:headwater_drift/headwater_drift.dart';
@@ -22,6 +23,42 @@ StoredValue _value(String data, [int minute = 0]) => StoredValue(
   expiresAt: DateTime.utc(2027),
   tags: const {'t'},
 );
+
+/// Reports the first statement or commit that fails.
+final class _Failures extends QueryInterceptor {
+  final Completer<Object> first = Completer();
+
+  Future<R> _watch<R>(Future<R> work) async {
+    try {
+      return await work;
+    } on Object catch (error) {
+      if (!first.isCompleted) first.complete(error);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<bool> ensureOpen(QueryExecutor executor, QueryExecutorUser user) =>
+      _watch(super.ensureOpen(executor, user));
+
+  @override
+  Future<void> commitTransaction(TransactionExecutor inner) =>
+      _watch(super.commitTransaction(inner));
+
+  @override
+  Future<void> runCustom(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) => _watch(super.runCustom(executor, statement, args));
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) => _watch(super.runSelect(executor, statement, args));
+}
 
 void main() {
   late Directory folder;
@@ -108,16 +145,85 @@ void main() {
   });
 
   test('works again after creating its tables failed', () async {
-    final locker = open();
-    await locker.customStatement('PRAGMA journal_mode = DELETE');
     final database = open();
-    await database.customSelect('SELECT 1').get();
     final store = DriftCacheStore(database);
-    await locker.customStatement('BEGIN EXCLUSIVE');
+    await database.customStatement('PRAGMA query_only = ON');
     await expectLater(store.read(_scope, _key), throwsA(anything));
-    await locker.customStatement('COMMIT');
+    await database.customStatement('PRAGMA query_only = OFF');
     await store.write(_scope, _key, _value('saved'));
     expect((await store.read(_scope, _key))?.data, 'saved');
+  });
+
+  group('waits while another connection', () {
+    late HeadwaterDatabase other;
+    late DriftCacheStore store;
+    late _Failures failures;
+
+    setUp(() async {
+      other = open();
+      await other.customSelect('SELECT 1').get();
+      failures = _Failures();
+      final database = HeadwaterDatabase(
+        NativeDatabase(file).interceptWith(failures),
+      );
+      addTearDown(database.close);
+      await database.customSelect('SELECT 1').get();
+      store = DriftCacheStore(database, maxEntries: 1);
+    });
+
+    /// Frees the database only after [action] was refused once.
+    Future<R> whileHeld<R>(String begin, Future<R> Function() action) async {
+      await other.customStatement(begin);
+      await other.customSelect('SELECT * FROM sqlite_master').get();
+      final result = action();
+      final error = await Future.any([
+        failures.first.future,
+        result.then<Object>((_) => 'not refused'),
+      ]);
+      expect('$error', contains('database is locked'));
+      await other.customStatement('COMMIT');
+      return result;
+    }
+
+    test('writes, at the first use', () async {
+      await whileHeld(
+        'BEGIN EXCLUSIVE',
+        () => store.write(_scope, _key, _value('saved')),
+      );
+      expect((await store.read(_scope, _key))?.data, 'saved');
+    });
+
+    test('writes, for a read', () async {
+      await store.write(_scope, _key, _value('saved'));
+      final read = await whileHeld(
+        'BEGIN EXCLUSIVE',
+        () => store.read(_scope, _key),
+      );
+      expect(read?.data, 'saved');
+    });
+
+    final changes = <String, (Future<void> Function(), String?)>{
+      'write': (() => store.write(_scope, _key, _value('new', 1)), 'new false'),
+      'invalidate': (
+        () => store.invalidate(_scope, KeySelection(_key)),
+        'old true',
+      ),
+      'remove': (() => store.remove(_scope, KeySelection(_key)), null),
+      'clear': (() => store.clear(_scope), null),
+      'prune': (() => store.prune(DateTime.utc(2030)), null),
+    };
+    for (final MapEntry(key: name, value: (change, expected))
+        in changes.entries) {
+      test('reads, for $name', () async {
+        await store.write(_scope, _key, _value('old'));
+        await whileHeld('BEGIN', change);
+        final read = await store.read(_scope, _key);
+        expect(
+          read == null ? null : '${read.data} ${read.invalidated}',
+          expected,
+        );
+      });
+    }
   });
 
   group('with a client', () {

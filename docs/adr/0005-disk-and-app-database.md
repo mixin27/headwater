@@ -44,6 +44,8 @@ A query has one or the other, never both.
 - If a new value is not saved, the older copy is removed. Otherwise it would come
   back after a restart. A random test found this.
 - A disk that takes longer than `storeTimeout` is skipped, not waited for.
+- The Drift store tries again for up to five seconds while another connection holds
+  the database. All of its calls can run twice.
 - `changeScope` completes when the disk is purged, and fails if it may not be.
 
 ## Not solved
