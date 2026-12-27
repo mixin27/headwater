@@ -47,6 +47,9 @@ final suites = <String, Map<String, Step>>{
   },
   'boundaries': {'boundaries': () async => list(checkBoundaries(root))},
   'public-text': {'public text': () async => list(checkPublicText(root))},
+  'api': {
+    'api': () => run(['run', 'tool/api.dart', '--check']),
+  },
   'unit': {
     for (final dir in testDirectories())
       'unit ${p.basename(dir)}': () =>
@@ -54,13 +57,13 @@ final suites = <String, Map<String, Step>>{
     'unit tool': () => run(['test', 'tool/test']),
   },
   'web': {
-    for (final dir in testDirectories().where(
-      (d) =>
-          d.contains('packages') &&
-          !usesFlutter(d) &&
-          !vmPackages.contains(p.basename(d)),
-    ))
+    for (final dir in webDirectories())
       'web ${p.basename(dir)}': () => run(['test', '-p', 'node'], dir),
+  },
+  // Needs Chrome, so it only runs if you ask for it.
+  'browser': {
+    for (final dir in webDirectories())
+      'browser ${p.basename(dir)}': () => run(['test', '-p', 'chrome'], dir),
   },
   'consumer': {'consumer': consumer},
   'protocol': {
@@ -110,7 +113,7 @@ Future<void> main(List<String> arguments) async {
       final help = arguments[i] == '--help';
       (help ? stdout : stderr).writeln(
         'Usage: dart run tool/check.dart [--suite <name>]...\n'
-        'Suites: ${suites.keys.join(', ')}. The default is all of them.',
+        'Suites: ${suites.keys.join(', ')}. The default is all but browser.',
       );
       exit(help ? 0 : 64);
     }
@@ -122,7 +125,10 @@ Future<void> main(List<String> arguments) async {
   }
 
   final waiting = [
-    for (final name in chosen.isEmpty ? suites.keys : chosen)
+    for (final name
+        in chosen.isEmpty
+            ? suites.keys.where((name) => name != 'browser')
+            : chosen)
       ...suites[name]!.entries,
   ];
   var failed = 0;
@@ -269,6 +275,14 @@ List<String> testDirectories() => [
             .where((d) => !apps.map(p.basename).contains(p.basename(d.path))))
       dir.path,
 ]..sort();
+
+/// Packages that must also work on the web, without those that use Flutter.
+Iterable<String> webDirectories() => testDirectories().where(
+  (d) =>
+      d.contains('packages') &&
+      !usesFlutter(d) &&
+      !vmPackages.contains(p.basename(d)),
+);
 
 String? list(List<String> problems) =>
     problems.isEmpty ? null : problems.map((x) => '  $x').join('\n');

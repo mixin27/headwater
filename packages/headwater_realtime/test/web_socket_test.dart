@@ -1,39 +1,32 @@
-@TestOn('vm')
+@TestOn('vm || browser')
 library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:async/async.dart';
 import 'package:headwater/headwater.dart';
 import 'package:headwater_realtime/headwater_realtime.dart';
 import 'package:test/test.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// Runs over a real WebSocket on this machine, with real time.
 void main() {
   test('a counter survives broken connections and lost messages', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final sockets = <WebSocket>{};
-    var count = 0;
-    var joins = 0;
-    server.listen((request) async {
-      final socket = await WebSocketTransformer.upgrade(request);
-      sockets.add(socket);
-      socket.listen((message) {
-        joins++;
-        socket.add(jsonEncode({'type': 'joined', 'at': count}));
-      }, onDone: () => sockets.remove(socket));
-    });
+    final channel = spawnHybridUri('support/counter_server.dart');
+    final server = StreamQueue(channel.stream);
+    final url = 'ws://127.0.0.1:${await server.next}';
 
     final client = DataClient();
     final hub = LiveHub(client);
     final socket = LiveSocket(
       connect: (_) async {
-        final socket = await WebSocket.connect('ws://127.0.0.1:${server.port}');
+        final socket = WebSocketChannel.connect(Uri.parse(url));
+        await socket.ready;
         return LiveChannel(
-          messages: socket,
-          send: socket.add,
-          close: socket.close,
+          messages: socket.stream,
+          send: socket.sink.add,
+          close: () async => socket.sink.close(),
         );
       },
       subscribe: (topic, after) => 'join',
@@ -54,7 +47,11 @@ void main() {
       key: QueryKey(const ['count']),
       source: socket.topic('count', decode: (data) => data! as int),
       delivery: LiveDelivery.every,
-      load: (_) async => LiveSnapshot(count, through: count),
+      load: (_) async {
+        final socket = WebSocketChannel.connect(Uri.parse('$url/count'));
+        final count = int.parse(await socket.stream.first as String);
+        return LiveSnapshot(count, through: count);
+      },
       apply: (value, events) => value + events.length,
       policy: const LivePolicy(
         publishInterval: Duration(milliseconds: 10),
@@ -74,29 +71,14 @@ void main() {
         if (!done.isCompleted) done.complete();
       }
     });
-    for (var i = 1; i <= 300; i++) {
-      count = i;
-      for (final socket in sockets.toList()) {
-        // The client may have closed it already.
-        if (socket.closeCode != null || socket.readyState != WebSocket.open) {
-          continue;
-        }
-        // Every 40th message is lost, and now and then the connection.
-        if (i % 40 != 0) socket.add(jsonEncode({'type': 'event', 'at': i}));
-        if (i % 90 == 0) {
-          sockets.remove(socket);
-          unawaited(socket.close());
-        }
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 2));
-    }
+    channel.sink.add('start');
     await done.future.timeout(const Duration(seconds: 20));
     expect(wrong, isEmpty);
-    expect(joins, greaterThan(1));
 
     await client.close();
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(sockets, isEmpty, reason: 'every connection is closed');
-    await server.close(force: true);
+    channel.sink.add('stop');
+    final [joins, open] = (await server.next)! as List<Object?>;
+    expect(joins, greaterThan(1));
+    expect(open, 0, reason: 'every connection is closed');
   });
 }

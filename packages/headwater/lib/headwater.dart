@@ -13,7 +13,8 @@
 /// ```
 library;
 
-export 'package:headwater_core/headwater_core.dart';
+// Only a package that keeps local edits needs an `EditStack`.
+export 'package:headwater_core/headwater_core.dart' hide EditStack;
 
 export 'src/client.dart'
     show

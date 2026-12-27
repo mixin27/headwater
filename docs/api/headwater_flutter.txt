@@ -1,0 +1,180 @@
+# package:headwater_flutter/headwater_flutter.dart
+export Absent from headwater_core
+export AccessFailure from headwater_core
+export AccessProblem from headwater_core
+export BatchItem from headwater
+export CacheMissFailure from headwater_core
+export CacheStore from headwater_core
+export CancelController from headwater_core
+export CancelSignal from headwater_core
+export CancelledFailure from headwater_core
+export CapacityFailure from headwater_core
+export ClientConfig from headwater
+export ClientExtension from headwater
+export ClientLink from headwater
+export ClientStats from headwater
+export Clock from headwater_core
+export ClosedFailure from headwater_core
+export ConfigurationFailure from headwater_core
+export DataCause from headwater_core
+export DataClient from headwater
+class DataClientScope extends StatefulWidget
+  DataClient Function()? get create
+  DataClient? get client
+  DataClientScope({required DataClient Function() create, required Widget child, bool revalidateOnResume = true, Key? key})
+  DataClientScope.value({required DataClient client, required Widget child, LiveHub? live, bool revalidateOnResume = true, Key? key})
+  LiveHub? get live
+  State<DataClientScope> createState()
+  Widget get child
+  bool get revalidateOnResume
+  static DataClient of(BuildContext context)
+  static DataClient? maybeOf(BuildContext context)
+  static LiveHub liveOf(BuildContext context)
+export DataEvent from headwater_core
+export DataEventKind from headwater_core
+export DataFailure from headwater_core
+export DataFormatFailure from headwater_core
+export DataMutation from headwater
+export DataObserver from headwater_core
+export DataPage from headwater
+export DataQuery from headwater
+export DataScope from headwater_core
+export DataSnapshot from headwater_core
+export DataValue from headwater_core
+export DurableSyncStore from headwater_core
+export EditResult from headwater_core
+export EntityBinding from headwater_core
+export EntityHost from headwater_core
+export EntityShape from headwater_core
+export EvictionPolicy from headwater
+export FetchActivity from headwater_core
+export FetchFailure from headwater_core
+export FetchResult from headwater_core
+export Fetched from headwater_core
+export Fetcher from headwater_core
+export Freshness from headwater_core
+export InfiniteDataQuery from headwater
+export Inspectable from headwater_core
+export Inspection from headwater_core
+export JsonValueCodec from headwater_core
+export KeySelection from headwater_core
+class LiveBuilder<S> extends StatelessWidget
+  LiveBuilder<S>({required LiveTopic<S, Object?> topic, required Widget Function(BuildContext, LiveState<S>) builder, LiveHub? hub, Key? key})
+  LiveHub? get hub
+  LiveTopic<S, Object?> get topic
+  Widget Function(BuildContext, LiveState<S>) get builder
+  Widget build(BuildContext context)
+export LiveChannel from headwater_realtime
+export LiveContext from headwater_realtime
+export LiveDelivery from headwater_realtime
+export LiveEvent from headwater_core
+export LiveFeed from headwater_realtime
+export LiveFrame from headwater_realtime
+export LiveHeartbeat from headwater_core
+export LiveHub from headwater_realtime
+export LivePolicy from headwater_realtime
+export LivePoll from headwater_realtime
+export LiveReady from headwater_core
+export LiveRequest from headwater_core
+class LiveSelector<S, P> extends StatefulWidget
+  LiveHub? get hub
+  LiveSelector<S, P>({required LiveTopic<S, Object?> topic, required P Function(LiveState<S>) select, required Widget Function(BuildContext, P) builder, LiveHub? hub, Key? key})
+  LiveTopic<S, Object?> get topic
+  P Function(LiveState<S>) get select
+  State<LiveSelector<S, P>> createState()
+  Widget Function(BuildContext, P) get builder
+export LiveSignal from headwater_core
+export LiveSnapshot from headwater_realtime
+export LiveSocket from headwater_realtime
+export LiveSource from headwater_core
+export LiveState from headwater_realtime
+export LiveStats from headwater_realtime
+export LiveStatus from headwater_realtime
+export LiveTopic from headwater_realtime
+export LiveView from headwater_realtime
+export LocalEdit from headwater_core
+export MutationCancelled from headwater
+export MutationConfirmed from headwater
+export MutationContext from headwater_core
+export MutationHandle from headwater
+export MutationOutcome from headwater
+export MutationRejected from headwater
+export MutationStatus from headwater
+export MutationUncertain from headwater
+export NotModified from headwater_core
+export OutboxStatus from headwater_core
+export PageEdge from headwater
+export PageEdgeStatus from headwater
+class PagedBuilder<T, C extends Object> extends StatefulWidget
+  C? get from
+  DataClient? get client
+  InfiniteDataQuery<T, C> get query
+  PagedBuilder<T, C>({required InfiniteDataQuery<T, C> query, required Widget Function(BuildContext, PagedSnapshot<T>, Pager<T, C>) builder, C? from, DataClient? client, Key? key})
+  State<PagedBuilder<T, C>> createState()
+  Widget Function(BuildContext, PagedSnapshot<T>, Pager<T, C>) get builder
+class PagedListView<T, C extends Object> extends StatelessWidget
+  EdgeInsets get padding
+  PagedListView<T, C>({required Pager<T, C> pager, required PagedSnapshot<T> snapshot, required Widget Function(BuildContext, T) itemBuilder, Widget Function(BuildContext, PageEdge, {required bool isStart})? edgeBuilder, ScrollController? controller, EdgeInsets padding = EdgeInsets.zero, ScrollPhysics? physics, Key? key})
+  PagedSnapshot<T> get snapshot
+  Pager<T, C> get pager
+  ScrollController? get controller
+  ScrollPhysics? get physics
+  Widget Function(BuildContext, PageEdge, {required bool isStart})? get edgeBuilder
+  Widget Function(BuildContext, T) get itemBuilder
+  Widget build(BuildContext context)
+export PagedSnapshot from headwater
+export Pager from headwater
+export PrefetchHandle from headwater
+export PrefetchOutcome from headwater
+export Present from headwater_core
+export QueryBatch from headwater
+class QueryBuilder<T> extends StatelessWidget
+  DataClient? get client
+  DataQuery<T> get query
+  Duration? get pollInterval
+  QueryBuilder<T>({required DataQuery<T> query, required Widget Function(BuildContext, DataSnapshot<T>) builder, ReadMode? mode, Duration? pollInterval, DataClient? client, Key? key})
+  ReadMode? get mode
+  Widget Function(BuildContext, DataSnapshot<T>) get builder
+  Widget build(BuildContext context)
+export QueryContext from headwater_core
+export QueryEdit from headwater
+export QueryKey from headwater_core
+export QueryPolicy from headwater
+class QuerySelector<T, S> extends StatefulWidget
+  DataClient? get client
+  DataQuery<T> get query
+  Duration? get pollInterval
+  QuerySelector<T, S>({required DataQuery<T> query, required S Function(DataSnapshot<T>) select, required Widget Function(BuildContext, S) builder, ReadMode? mode, Duration? pollInterval, DataClient? client, Key? key})
+  ReadMode? get mode
+  S Function(DataSnapshot<T>) get select
+  State<QuerySelector<T, S>> createState()
+  Widget Function(BuildContext, S) get builder
+export ReadHandle from headwater
+export ReadMode from headwater
+export RecordOwner from headwater_core
+export RecordRef from headwater_core
+export RejectedFailure from headwater_core
+export RequestPriority from headwater
+export ResponseInfo from headwater_core
+export ResultFetcher from headwater_core
+export RetryPolicy from headwater
+export ScopeChangedFailure from headwater_core
+export ServerSentEvent from headwater_realtime
+export SourceFailure from headwater_core
+export StorageFailure from headwater_core
+export StoreSelection from headwater_core
+export StoredCheckpoint from headwater_core
+export StoredEntry from headwater_core
+export StoredRecord from headwater_core
+export StoredValue from headwater_core
+export SyncReader from headwater_core
+export SyncWriter from headwater_core
+export SystemClock from headwater_core
+export TagSelection from headwater_core
+export TransportFailure from headwater_core
+export TransportProblem from headwater_core
+export Validators from headwater_core
+export ValueCodec from headwater_core
+export pollingSource from headwater_realtime
+export readServerSentEvents from headwater_realtime
+

@@ -45,3 +45,8 @@ thousands. Use `TraceLensObserver(lens, cacheHits: true)` to see them.
 TraceLens records nothing in release builds, and then this package does nothing.
 For release builds, use `DataRecorder` from
 [headwater_devtools](https://pub.dev/packages/headwater_devtools).
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

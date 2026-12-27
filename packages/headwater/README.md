@@ -319,4 +319,6 @@ the late result is still ignored.
 ## Platforms
 
 Pure Dart, with no dependency on Flutter, `dart:io` or browser libraries. Tests
-run on the Dart VM and in Node.js.
+run on the Dart VM, in Node.js and in Chrome.
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md) says what is tested where,
+and what an upgrade does to your code and data.

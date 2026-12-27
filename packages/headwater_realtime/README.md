@@ -163,3 +163,8 @@ listener keeps only the newest state.
   something that identifies the numbering as `LiveReady.epoch`.
 - If the server refuses access, the value is removed. Call `client.revalidate()`
   after the user signed in again.
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

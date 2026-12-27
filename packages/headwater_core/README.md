@@ -35,3 +35,8 @@ final clock = FakeClock();
 clock.schedule(const Duration(minutes: 1), refresh);
 clock.advance(const Duration(minutes: 1)); // runs refresh now
 ```
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

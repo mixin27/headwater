@@ -13,8 +13,8 @@ Future<void> runScenario(
   final server = ShopServer(delay: const Duration(milliseconds: 20));
 
   // The database works in real time, which a widget test does not wait for.
-  Future<void> until(Finder finder, [String? reason]) async {
-    for (var i = 0; i < 600; i++) {
+  Future<void> until(Finder finder, {String? reason, int tries = 600}) async {
+    for (var i = 0; i < tries; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
@@ -79,10 +79,12 @@ Future<void> runScenario(
   await until(find.text('1500 Ks · 10 left'));
   await tap(find.text('Till 1'));
   await tap(find.byType(Switch));
-  await until(find.text(done));
+  // If the power went out while the sale was being sent, the till waits up to 45
+  // seconds before it tries again.
+  await until(find.text(done), tries: 3000);
   expect(server.takings, 3000);
   await tap(find.text('Till 2'));
-  await until(find.text('1500 Ks · 8 left'), 'the other till sees it');
+  await until(find.text('1500 Ks · 8 left'), reason: 'the other till sees it');
 
   // The answer gets lost, so the till asks again.
   await setServer('Lose the next answer');
@@ -126,7 +128,8 @@ Future<void> runScenario(
   await until(find.text(done));
   expect(server.takings, 7000, reason: 'not sent a second time');
   expect(server.stock('4'), 5);
-  expect(find.text('2500 Ks · 5 left'), findsOneWidget);
+  // The status can be on screen before the refreshed list.
+  await until(find.text('2500 Ks · 5 left'));
 
   await tester.pumpWidget(const SizedBox());
   await tester.runAsync(

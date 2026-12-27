@@ -20,7 +20,8 @@ flutter pub get
 dart run tool/check.dart
 ```
 
-This runs every check CI runs on the current SDK. Use `--suite <name>` for one
+This runs the checks that CI runs on the current SDK, except those in Chrome. If you
+have Chrome, add them with `--suite browser`. Use `--suite <name>` for one
 of them, and `--help` for the list. The `web` and `protocol` suites need Node.js
 22.18 or later.
 
@@ -38,7 +39,9 @@ HEADWATER_TEST_DATABASE=postgres://postgres:test@127.0.0.1:5433/postgres dart ru
 - Add tests for the behavior you change. Use `FakeClock` and futures the test
   controls. Do not wait for real time.
 - Fix a race by first writing a test that fails because of it.
-- Document public API, including how it fails.
+- Document public API, including how it fails. `docs/api` lists the API of each
+  package. If you change it on purpose, run `dart run tool/api.dart` and commit the
+  result.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for titles,
   such as `fix(headwater): keep waiting reads after invalidate`.
 

@@ -166,3 +166,8 @@ another way.
 - Up to 10,000 writes can wait. Then `add` throws a `CapacityFailure`. Change this
   and the times with `SyncPolicy`.
 - `package:headwater_testing` has a `MemorySyncStore` for tests.
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

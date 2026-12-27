@@ -75,3 +75,8 @@ A server that passes can still be wrong in what no client can see from outside:
 - whether your own tables change together with a write, or not at all
 
 Test these with your own database.
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

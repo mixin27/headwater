@@ -1,0 +1,26 @@
+# package:headwater_protocol/headwater_protocol.dart
+final class HeadwaterServer
+  Dio get dio
+  Future<ServerCapabilities> capabilities({DataScope scope = const DataScope()})
+  FutureOr<Map<String, String>> Function(DataScope)? get headers
+  HeadwaterServer(Dio dio, String path, {FutureOr<Map<String, String>> Function(DataScope)? headers, int? pageSize})
+  ServerHints follow(SyncEngine sync)
+  String get path
+  SyncBackend get backend
+  int? get pageSize
+  static Duration get remembersFor
+  static int get maxWrites
+final class ServerCapabilities
+  Map<String, Set<int>> get operations
+  Set<String> get feeds
+  bool get sendsHints
+  int get maxPageSize
+  int get receiptDays
+final class ServerHints implements ClientExtension
+  ServerHints(HeadwaterServer _server, SyncEngine _sync)
+  bool get isConnected
+  void clientClosed()
+  void close()
+  void revalidate(Duration delay)
+  void scopeChanged()
+

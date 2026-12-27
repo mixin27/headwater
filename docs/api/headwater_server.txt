@@ -1,0 +1,143 @@
+# package:headwater_server/headwater_server.dart
+typedef AssignedId = ({String assigned, String collection, String id})
+typedef ChangePage = ({bool hasMore, int position, List<ChangedRecord> records})
+final class ChangedRecord
+  ChangedRecord(StoredRecord record, List<String> writes)
+  List<String> get writes
+  StoredRecord get record
+final class DeviceWrite<S extends SyncSession, Db> extends RecordChanges<Db>
+  DeviceWrite<S, Db>(StoreWriter<Db> store, Set<String> collections, {required S session, required String id, required Set<(String, String)> bases})
+  List<({String assigned, String collection, String id})> get ids
+  Never refuse(String code)
+  S get session
+  String get id
+  void assignId(String collection, String id, String assigned)
+  void requireBase(String collection, String id)
+typedef Json = Map<String, Object?>
+typedef PartitionState = ({String epoch, int oldest, int position})
+final class Receipt
+  List<({String assigned, String collection, String id})> get ids
+  List<Map<String, Object?>> idsToJson()
+  List<StoredRecord> get records
+  Map<String, Object?> toJson()
+  Receipt.applied(List<StoredRecord> records, {List<({String assigned, String collection, String id})> ids = const []})
+  Receipt.conflict(List<StoredRecord> records)
+  Receipt.fromJson(Map<String, Object?> json)
+  Receipt.rejected(String code)
+  ReceiptStatus get status
+  String? get code
+enum ReceiptStatus
+  ReceiptStatus()
+  static List<ReceiptStatus> get values
+  static ReceiptStatus get applied
+  static ReceiptStatus get conflict
+  static ReceiptStatus get rejected
+typedef RecordChange = ({String collection, String id, Map<String, Object?>? value})
+base class RecordChanges<Db>
+  Db get db
+  Future<Map<String, Object?>?> get(String collection, String id)
+  RecordChanges<Db>(StoreWriter<Db> _store, Set<String> _collections)
+  void put(String collection, String id, Map<String, Object?> value)
+  void remove(String collection, String id)
+typedef RecordEdit = ({Map<String, Object?> fields, String id, RecordEditKind kind})
+enum RecordEditKind
+  RecordEditKind()
+  static List<RecordEditKind> get values
+  static RecordEditKind get change
+  static RecordEditKind get create
+  static RecordEditKind get remove
+final class Refusal implements Exception
+  Refusal(String code)
+  String get code
+  String toString()
+typedef SavedReceipt = ({String digest, Receipt receipt})
+final class ServerFeed<S extends SyncSession>
+  Map<String, Object?>? Function(StoredRecord, Map<String, Object?>, S)? get view
+  ServerFeed<S>({required Set<String> collections, bool Function(S)? mayRead, Map<String, Object?>? Function(StoredRecord, Map<String, Object?>, S)? view})
+  Set<String> get collections
+  bool Function(S)? get mayRead
+final class ServerOperation<S extends SyncSession, Db, I>
+  Future<FutureOr<void> Function(DeviceWrite<S, Db>)> prepare(S session, Map<String, Object?> input, int version)
+  FutureOr<bool> Function(S, I)? get mayRun
+  FutureOr<void> Function(I, DeviceWrite<S, Db>) get run
+  I Function(Map<String, Object?>, int) get parse
+  ServerOperation<S, Db, I>({required I Function(Map<String, Object?>, int) parse, required FutureOr<void> Function(I, DeviceWrite<S, Db>) run, FutureOr<bool> Function(S, I)? mayRun, Set<int> versions = const {1}})
+  Set<int> get versions
+abstract interface class StoreReader
+  Future<({String epoch, int oldest, int position})> state()
+  Future<({bool hasMore, int position, List<ChangedRecord> records})> changes(List<String> collections, int position, int limit, String principal)
+  Future<List<StoredRecord>> existing(List<String> collections, ({String collection, String id})? after, int limit)
+  StoreReader()
+abstract interface class StoreWriter<Db>
+  Db get db
+  Future<({String digest, Receipt receipt})?> receipt(String principal, String id)
+  Future<List<StoredRecord>> save(List<({String collection, String id, Map<String, Object?>? value})> changes, ({String principal, String write})? source)
+  Future<StoredRecord?> record(String collection, String id)
+  Future<T> attempt<T>(Future<T> Function() work)
+  Future<void> saveReceipt(String principal, String id, ({String digest, Receipt receipt}) receipt)
+  StoreWriter<Db>()
+final class StoredRecord
+  Map<String, Object?> toJson()
+  Map<String, Object?>? get value
+  StoredRecord({required String collection, required String id, required int revision, required Map<String, Object?>? value})
+  StoredRecord.fromJson(Map<String, Object?> json)
+  String get collection
+  String get id
+  int get revision
+final class SyncServer<S extends SyncSession, Db>
+  Future<Response?> handle(Request request)
+  Future<T> change<T>(String partition, FutureOr<T> Function(RecordChanges<Db>) work)
+  Future<void> close()
+  Future<void> prune()
+  FutureOr<Response> Function(Request) Function(FutureOr<Response> Function(Request)) get middleware
+  FutureOr<Response> Function(Request) get handler
+  FutureOr<S?> Function(Request) get authenticate
+  SyncServer<S, Db>({required SyncStore<Db> store, required FutureOr<S?> Function(Request) authenticate, required Map<String, ServerFeed<S>> feeds, required Map<String, ServerOperation<S, Db, Object?>> operations, String path = '/sync', int maxBytes = 1024 * 1024, int maxPageSize = 500, int receiptDays = 30, int changeDays = 30, Duration hintInterval = const Duration(seconds: 1), void Function(Object, StackTrace, String)? onError})
+  SyncStore<Db> get store
+  int get changeDays
+  int get maxBytes
+  int get maxPageSize
+  int get receiptDays
+  void Function(Object, StackTrace, String)? get onError
+class SyncSession
+  String get partition
+  String get principal
+  String? get access
+  SyncSession({required String partition, required String principal, String? access})
+abstract interface class SyncStore<Db>
+  Future<Future<void> Function()> listen(void Function(String?, Set<String>?) onChange)
+  Future<T> read<T>(String partition, Future<T> Function(StoreReader) work)
+  Future<T> write<T>(String partition, Future<T> Function(StoreWriter<Db>) work)
+  Future<void> prune({required DateTime changes, required DateTime receipts})
+  Future<void> resetAfterRestore()
+  SyncStore<Db>()
+final class UnknownOutcome implements Exception
+  Object get cause
+  String toString()
+  UnknownOutcome(Object cause)
+typedef WriteSource = ({String principal, String write})
+ServerOperation<S, Db, ({Map<String, Object?> fields, String id, RecordEditKind kind})> recordEdits<S extends SyncSession, Db>({required String collection, required Set<String> fields, FutureOr<bool> Function(S, ({Map<String, Object?> fields, String id, RecordEditKind kind}))? mayEdit, FutureOr<Map<String, Object?>> Function(Map<String, Object?>, Map<String, Object?>?, DeviceWrite<S, Db>)? check, String Function(String)? assignId, String idField = 'id'})
+
+# package:headwater_server/postgres.dart
+final class PostgresStore implements SyncStore<Session>
+  Future<Connection> Function() get connect
+  Future<Future<void> Function()> listen(void Function(String?, Set<String>?) onChange)
+  Future<T> read<T>(String partition, Future<T> Function(StoreReader) work)
+  Future<T> write<T>(String partition, Future<T> Function(StoreWriter<Session>) work)
+  Future<void> createTables()
+  Future<void> prune({required DateTime changes, required DateTime receipts})
+  Future<void> resetAfterRestore()
+  Pool<Object?> get pool
+  PostgresStore(Pool<Object?> pool, {required Future<Connection> Function() connect})
+List<String> get postgresTables
+
+# package:headwater_server/testing.dart
+final class MemoryStore<Db> implements SyncStore<Db>
+  Db get db
+  Future<Future<void> Function()> listen(void Function(String?, Set<String>?) onChange)
+  Future<T> read<T>(String partition, Future<T> Function(StoreReader) work)
+  Future<T> write<T>(String partition, Future<T> Function(StoreWriter<Db>) work)
+  Future<void> prune({required DateTime changes, required DateTime receipts})
+  Future<void> resetAfterRestore()
+  MemoryStore<Db>(Db db)
+

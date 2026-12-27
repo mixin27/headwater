@@ -63,3 +63,8 @@ writes may be sent.
 ```dart
 void main() => testSyncStore(() => MySyncStore());
 ```
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

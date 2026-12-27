@@ -1,0 +1,7 @@
+# package:headwater_tracelens/headwater_tracelens.dart
+final class TraceLensObserver implements DataObserver
+  TraceLens get lens
+  TraceLensObserver(TraceLens lens, {bool cacheHits = false})
+  bool get cacheHits
+  void onEvent(DataEvent event)
+

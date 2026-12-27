@@ -32,6 +32,7 @@ jobs:
           echo "HEADWATER_TEST_DATABASE=postgres://postgres:test@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
       - run: dart pub get
       - run: dart run tool/check.dart
+      - run: dart run tool/check.dart --suite browser
 
   minimum-sdk:
     name: Minimum SDK

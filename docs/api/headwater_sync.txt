@@ -1,0 +1,196 @@
+# package:headwater_sync/headwater_sync.dart
+export AccessFailure from headwater_core
+export AccessProblem from headwater_core
+export CapacityFailure from headwater_core
+export ConfigurationFailure from headwater_core
+export DataFailure from headwater_core
+export DataScope from headwater_core
+export DurableSyncStore from headwater_core
+enum OnConflict
+  OnConflict()
+  static List<OnConflict> get values
+  static OnConflict get ask
+  static OnConflict get keepMine
+  static OnConflict get keepTheirs
+  static OnConflict get mergeFields
+final class OutboxEntry
+  DateTime get createdAt
+  List<OutboxOperation> get operations
+  List<RemoteRecord> get theirs
+  Map<RecordRef, int?> get checkedRevisions
+  OutboxStatus get status
+  Set<RecordRef> get records
+  String get id
+  String? get failureCode
+  String? get replacedBy
+  int get attempts
+  int? revisionOf(RecordRef ref)
+final class OutboxOperation
+  Map<String, Object?> get input
+  String get name
+  int get version
+export OutboxStatus from headwater_core
+final class PullPage
+  List<RemoteRecord> get records
+  PullPage(List<RemoteRecord> records, {required String cursor, bool hasMore = false})
+  PullPage.expired()
+  String? get cursor
+  bool get hasMore
+  bool get isExpired
+export QueryContext from headwater_core
+sealed class RecordChange
+  RecordChange()
+  RecordRef get ref
+final class RecordEdit
+  Map<String, Object?> get fields
+  RecordEditKind get kind
+  String get id
+enum RecordEditKind
+  RecordEditKind()
+  static List<RecordEditKind> get values
+  static RecordEditKind get change
+  static RecordEditKind get create
+  static RecordEditKind get remove
+final class RecordEdits<T>
+  RecordEdits<T>(SyncCollection<T> collection, {String? name, OnConflict onConflict = OnConflict.ask, Set<String> invalidatesTags = const {}})
+  SyncCall<RecordEdit> change(T before, T after)
+  SyncCall<RecordEdit> create(T value)
+  SyncCall<RecordEdit> remove(String id)
+  SyncCollection<T> get collection
+  SyncOperation<RecordEdit> get operation
+typedef RecordIds = String Function(String, String)
+export RecordRef from headwater_core
+export RejectedFailure from headwater_core
+final class RemoteRecord
+  Map<String, Object?>? get data
+  RecordRef get ref
+  RemoteRecord(RecordRef ref, Map<String, Object?> data, {int? revision, Set<String> writes = const {}})
+  RemoteRecord.removed(RecordRef ref, {int? revision, Set<String> writes = const {}})
+  Set<String> get writes
+  int? get revision
+final class SendAccepted extends SendResult
+  List<RemoteRecord> get records
+  Map<RecordRef, String> get ids
+  SendAccepted({List<RemoteRecord> records = const [], Map<RecordRef, String> ids = const {}})
+final class SendConflict extends SendResult
+  List<RemoteRecord> get records
+  SendConflict(List<RemoteRecord> records)
+final class SendFailed extends SendResult
+  SendFailed(SourceFailure failure)
+  SourceFailure get failure
+final class SendRefused extends SendResult
+  SendRefused([String code = 'rejected'])
+  String get code
+sealed class SendResult
+  SendResult()
+export StorageFailure from headwater_core
+final class SyncBackend
+  Duration? get remembersFor
+  Future<Map<String, SendResult>> Function(List<OutboxEntry>, MutationContext)? get sendAll
+  Future<PullPage> Function(String, String?, QueryContext)? get pull
+  Future<SendResult> Function(OutboxEntry, MutationContext)? get send
+  Future<SendResult?> Function(OutboxEntry, QueryContext)? get lookUp
+  SyncBackend({required Future<SendResult> Function(OutboxEntry, MutationContext) send, Future<PullPage> Function(String, String?, QueryContext)? pull, Future<SendResult?> Function(OutboxEntry, QueryContext)? lookUp, Duration? remembersFor, bool acceptsGroups = false})
+  SyncBackend.batched({required Future<Map<String, SendResult>> Function(List<OutboxEntry>, MutationContext) sendAll, int maxBatch = 50, Future<PullPage> Function(String, String?, QueryContext)? pull, Future<SendResult?> Function(OutboxEntry, QueryContext)? lookUp, Duration? remembersFor, bool acceptsGroups = false})
+  bool get acceptsGroups
+  int get maxBatch
+final class SyncCall<I>
+  I get input
+  SyncOperation<I> get operation
+final class SyncCollection<T>
+  Future<void> Function(DataScope, Map<String, T?>)? get project
+  Object? Function(T) get toJson
+  RecordChange patch(String id, T Function(T) change)
+  RecordChange put(T value)
+  RecordChange remove(String id)
+  RecordRef ref(String id)
+  String Function(T) get id
+  String get name
+  SyncCollection<T>({required String name, required String Function(T) id, required Object? Function(T) toJson, required T Function(Map<String, Object?>) fromJson, Future<void> Function(DataScope, Map<String, T?>)? project})
+  T Function(Map<String, Object?>) get fromJson
+final class SyncEngine implements ClientExtension, Inspectable
+  DataClient get client
+  DataQuery<List<SyncRecord<T>>> query<T>(SyncCollection<T> collection, {QueryPolicy? policy})
+  DurableSyncStore get store
+  Future<Inspection> inspect()
+  Future<List<OutboxEntry>> outbox({Set<OutboxStatus>? statuses})
+  Future<List<OutboxEntry>> unfinished(DataScope scope)
+  Future<List<SyncRecord<T>>> readAll<T>(SyncCollection<T> collection)
+  Future<OutboxEntry> add<I>(SyncOperation<I> operation, I input, {String? id, Set<String> after = const {}})
+  Future<OutboxEntry> addGroup(List<SyncCall<Object?>> calls, {String? id, Set<String> after = const {}})
+  Future<OutboxEntry> replace(String id, List<SyncCall<Object?>> calls)
+  Future<OutboxEntry> retry(String id)
+  Future<OutboxEntry?> edit<T>(RecordEdits<T> edits, String id, T Function(T) change)
+  Future<OutboxEntry?> entry(String id)
+  Future<OutboxEntry?> resolve(String id, {required bool keepMine})
+  Future<SyncRecord<T>?> read<T>(SyncCollection<T> collection, String id)
+  Future<SyncStatus> status()
+  Future<SyncStatus> syncNow()
+  Future<bool> discard(String id)
+  Future<void> clear(DataScope scope, {bool discardUnfinished = false})
+  Future<void> close()
+  Future<void> receive(List<RemoteRecord> records)
+  Future<void> settle(String id, {required bool applied})
+  List<SyncFeed> get feeds
+  Stream<List<OutboxEntry>> watchOutbox({Set<OutboxStatus>? statuses})
+  Stream<List<SyncRecord<T>>> watchAll<T>(SyncCollection<T> collection)
+  Stream<SyncRecord<T>?> watch<T>(SyncCollection<T> collection, String id)
+  Stream<SyncStatus> watchStatus()
+  SyncBackend get backend
+  SyncEngine(DataClient client, {required DurableSyncStore store, required SyncBackend backend, required List<SyncCollection<Object?>> collections, required List<SyncOperation<Object?>> operations, List<SyncFeed> feeds = const [], SyncPolicy policy = const SyncPolicy()})
+  SyncPolicy get policy
+  static String get forbidden
+  static String get missingWrite
+  void clientClosed()
+  void revalidate(Duration delay)
+  void scopeChanged()
+final class SyncFeed
+  Set<String> get collections
+  String get name
+  SyncFeed(String name, {required Set<String> collections, int version = 1})
+  int get version
+final class SyncOperation<I>
+  I Function(I, String Function(String, String))? get withIds
+  I Function(Map<String, Object?>) get fromJson
+  List<RecordChange> Function(I) get changes
+  Map<String, Object?> Function(Map<String, Object?>, int)? get upgrade
+  Object? Function(I) get toJson
+  OnConflict get onConflict
+  Set<String> get invalidatesTags
+  String get name
+  SyncCall<I> call(I input)
+  SyncOperation<I>({required String name, required Object? Function(I) toJson, required I Function(Map<String, Object?>) fromJson, required List<RecordChange> Function(I) changes, int version = 1, Map<String, Object?> Function(Map<String, Object?>, int)? upgrade, bool inOrder = true, bool checksRevision = false, OnConflict onConflict = OnConflict.ask, I Function(I, String Function(String, String))? withIds, Set<String> invalidatesTags = const {}})
+  bool get checksRevision
+  bool get inOrder
+  int get version
+final class SyncPolicy
+  Duration get baseDelay
+  Duration get keepFinished
+  Duration get maxDelay
+  Duration get pullTimeout
+  Duration get sendTimeout
+  Duration? get pullInterval
+  SyncPolicy({int maxRequests = 2, Duration sendTimeout = const Duration(seconds: 30), Duration pullTimeout = const Duration(seconds: 30), Duration? pullInterval = const Duration(minutes: 5), Duration baseDelay = const Duration(seconds: 1), Duration maxDelay = const Duration(minutes: 2), int maxAttempts = 5, int maxResolutions = 5, int maxWaiting = 10000, Duration keepFinished = const Duration(days: 7)})
+  int get maxAttempts
+  int get maxRequests
+  int get maxResolutions
+  int get maxWaiting
+final class SyncRecord<T>
+  String get id
+  T get value
+  bool get isAccepted
+  bool get isPending
+  int? get revision
+final class SyncStatus
+  DataFailure? get failure
+  DateTime? get oldestAt
+  DateTime? get pulledAt
+  Map<OutboxStatus, int> get counts
+  bool get isDone
+  bool get isSyncing
+  bool get needsSignIn
+  int get needsAttention
+  int get unsent
+export TransportFailure from headwater_core
+export TransportProblem from headwater_core
+

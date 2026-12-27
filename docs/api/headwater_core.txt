@@ -1,0 +1,483 @@
+# package:headwater_core/headwater_core.dart
+final class Absent<T> extends DataValue<T>
+  Absent<T>()
+  String toString()
+  bool ==(Object other)
+  int get hashCode
+final class AccessFailure extends SourceFailure
+  AccessFailure(AccessProblem problem)
+  AccessProblem get problem
+  String get message
+  bool get canRetry
+  bool get mayHaveBeenApplied
+enum AccessProblem
+  AccessProblem()
+  static AccessProblem get forbidden
+  static AccessProblem get unauthenticated
+  static List<AccessProblem> get values
+final class CacheMissFailure extends DataFailure
+  CacheMissFailure()
+  String get message
+abstract interface class CacheStore
+  CacheStore()
+  Future<StoredValue?> read(DataScope scope, QueryKey key)
+  Future<void> clear(DataScope scope)
+  Future<void> invalidate(DataScope scope, StoreSelection selection)
+  Future<void> prune(DateTime now)
+  Future<void> remove(DataScope scope, StoreSelection selection)
+  Future<void> write(DataScope scope, QueryKey key, StoredValue value)
+final class CancelController
+  CancelController()
+  CancelSignal get signal
+  void cancel()
+abstract interface class CancelSignal
+  CancelSignal()
+  Future<void> get whenCancelled
+  bool get isCancelled
+  void throwIfCancelled()
+final class CancelledFailure extends DataFailure
+  CancelledFailure()
+  String get message
+final class CapacityFailure extends DataFailure
+  CapacityFailure()
+  String get message
+abstract interface class Clock
+  Clock()
+  DateTime nowUtc()
+  Duration elapsed()
+  Timer schedule(Duration delay, void Function() callback)
+final class ClosedFailure extends DataFailure
+  ClosedFailure()
+  String get message
+final class ConfigurationFailure extends DataFailure
+  ConfigurationFailure(String message)
+  String get message
+enum DataCause
+  DataCause()
+  static DataCause get expired
+  static DataCause get invalidated
+  static DataCause get missing
+  static DataCause get poll
+  static DataCause get prefetch
+  static DataCause get reconnected
+  static DataCause get recordsChanged
+  static DataCause get requested
+  static DataCause get stale
+  static DataCause get uncached
+  static List<DataCause> get values
+final class DataEvent
+  DataCause? get cause
+  DataEvent({required DataEventKind kind, required Duration timestamp, String? label, Duration? duration, int? trace, int? parent, int? query, DataCause? cause, int? attempt, String? reason, int? count})
+  DataEventKind get kind
+  Duration get timestamp
+  Duration? get duration
+  String toString()
+  String? get label
+  String? get reason
+  int? get attempt
+  int? get count
+  int? get parent
+  int? get query
+  int? get trace
+enum DataEventKind
+  DataEventKind()
+  static DataEventKind get cacheHit
+  static DataEventKind get evicted
+  static DataEventKind get expired
+  static DataEventKind get fetchCancelled
+  static DataEventKind get fetchFailed
+  static DataEventKind get fetchJoined
+  static DataEventKind get fetchRetryScheduled
+  static DataEventKind get fetchSent
+  static DataEventKind get fetchStarted
+  static DataEventKind get fetchSucceeded
+  static DataEventKind get lateResultDiscarded
+  static DataEventKind get limitChanged
+  static DataEventKind get liveConnected
+  static DataEventKind get liveDegraded
+  static DataEventKind get liveDisconnected
+  static DataEventKind get liveGap
+  static DataEventKind get liveRecovered
+  static DataEventKind get mutationCancelled
+  static DataEventKind get mutationConfirmed
+  static DataEventKind get mutationRejected
+  static DataEventKind get mutationRetryScheduled
+  static DataEventKind get mutationSent
+  static DataEventKind get mutationStarted
+  static DataEventKind get mutationUncertain
+  static DataEventKind get restored
+  static DataEventKind get storageFailed
+  static DataEventKind get syncConfirmed
+  static DataEventKind get syncConflict
+  static DataEventKind get syncPullFailed
+  static DataEventKind get syncPulled
+  static DataEventKind get syncQueued
+  static DataEventKind get syncRebuildStarted
+  static DataEventKind get syncRejected
+  static DataEventKind get syncRetryScheduled
+  static DataEventKind get syncUncertain
+  static List<DataEventKind> get values
+sealed class DataFailure implements Exception
+  DataFailure()
+  String get message
+  String get reason
+  String toString()
+final class DataFormatFailure extends SourceFailure
+  DataFormatFailure({Object? cause})
+  Object? get cause
+  String get message
+  bool get canRetry
+  bool get mayHaveBeenApplied
+abstract interface class DataObserver
+  DataObserver()
+  void onEvent(DataEvent event)
+final class DataScope
+  DataScope({String environment = '', String tenant = '', String principal = '', String partition = ''})
+  String get canonical
+  String get environment
+  String get partition
+  String get principal
+  String get tenant
+  String toString()
+  bool ==(Object other)
+  int get hashCode
+final class DataSnapshot<T>
+  DataFailure? get failure
+  DataSnapshot<T>({required DataValue<T> value, required Freshness freshness, required FetchActivity activity, DataFailure? failure, DateTime? validatedAt, int revision = 0, int pendingWrites = 0})
+  DataSnapshot<T>.empty({DataFailure? failure})
+  DataValue<T> get value
+  DateTime? get validatedAt
+  FetchActivity get activity
+  Freshness get freshness
+  String toString()
+  T? get valueOrNull
+  bool ==(Object other)
+  bool get hasValue
+  bool get isLoading
+  bool get isRefreshing
+  bool get isStale
+  int get hashCode
+  int get pendingWrites
+  int get revision
+sealed class DataValue<T>
+  DataValue<T>()
+abstract interface class DurableSyncStore
+  DurableSyncStore()
+  Future<R> read<R>(Future<R> Function(SyncReader) action)
+  Future<R> write<R>(Future<R> Function(SyncWriter) action)
+enum EditResult
+  EditResult()
+  static EditResult get confirmed
+  static EditResult get rejected
+  static EditResult get uncertain
+  static List<EditResult> get values
+final class EditStack<T>
+  DataValue<T> apply(DataValue<T> base)
+  DataValue<T> applyConfirmed(DataValue<T> base)
+  DataValue<T> fold(DataValue<T> base)
+  EditStack<T>()
+  Iterable<String> get pending
+  bool contains(String operationId)
+  bool get isActive
+  bool get isEmpty
+  void accept(int startedAt)
+  void add(String operationId, DataValue<T> Function(DataValue<T>) change)
+  void remove(String operationId)
+  void removeSettled()
+  void settle(String operationId, {required bool confirmed, required int at})
+abstract interface class EntityBinding<T>
+  DataValue<T> get accepted
+  DataValue<T> get value
+  EntityBinding<T>()
+  Set<String> get pendingWrites
+  bool accept(T loaded)
+  bool restore(T saved, DateTime validatedAt)
+  void clear()
+  void close()
+  void loadEnded()
+  void loadStarted()
+abstract interface class EntityHost
+  EntityBinding<T> bind<T>(DataScope scope, EntityShape<T> shape, void Function({required bool reload}) onChanged)
+  EntityHost()
+  void begin(DataScope scope, String operationId, List<LocalEdit> edits)
+  void changeScope(DataScope scope, {required bool purge})
+  void close()
+  void open(DataScope scope)
+  void settle(DataScope scope, String operationId, EditResult result, List<LocalEdit> results)
+abstract interface class EntityShape<T>
+  EntityShape<T>()
+  EntityShape<W> inside<W>(T Function(W) get, W Function(W, T) set)
+enum FetchActivity
+  FetchActivity()
+  static FetchActivity get fetching
+  static FetchActivity get idle
+  static List<FetchActivity> get values
+final class FetchFailure extends SourceFailure
+  FetchFailure(Object cause, StackTrace causeStackTrace)
+  Object get cause
+  StackTrace get causeStackTrace
+  String get message
+  bool get canRetry
+  bool get mayHaveBeenApplied
+sealed class FetchResult<T>
+  FetchResult<T>()
+final class Fetched<T> extends FetchResult<T>
+  Fetched<T>(T value, {ResponseInfo info = const ResponseInfo()})
+  ResponseInfo get info
+  T get value
+typedef Fetcher<out T> = FutureOr<T> Function(QueryContext)
+enum Freshness
+  Freshness()
+  static Freshness get fresh
+  static Freshness get none
+  static Freshness get stale
+  static List<Freshness> get values
+abstract interface class Inspectable
+  FutureOr<Inspection> inspect()
+  Inspectable()
+final class Inspection
+  Inspection(String name, {Map<String, Object> facts = const {}, List<Map<String, Object>> items = const []})
+  List<Map<String, Object>> get items
+  Map<String, Object> get facts
+  String get name
+final class JsonValueCodec<T> implements ValueCodec<T>
+  JsonValueCodec<T>({required String schema, required Object? Function(T) toJson, required T Function(Object?) fromJson, int version = 1, Object? Function(Object?, int)? upgrade})
+  Object? Function(Object?, int)? get upgrade
+  Object? Function(T) get toJson
+  String encode(T value)
+  String get schema
+  T Function(Object?) get fromJson
+  T decode(String data, int version)
+  int get version
+final class KeySelection extends StoreSelection
+  KeySelection(QueryKey key, {bool exact = true})
+  QueryKey get key
+  bool get exact
+  bool matches(QueryKey key, Set<String> tags)
+final class LiveEvent<E> extends LiveSignal<E>
+  E get data
+  LiveEvent<E>(E data, {Object? id, int? position, int? first, int size = 0})
+  Object? get id
+  String toString()
+  int get size
+  int? get first
+  int? get position
+final class LiveHeartbeat<E> extends LiveSignal<E>
+  LiveHeartbeat<E>({int? position})
+  int? get position
+final class LiveReady<E> extends LiveSignal<E>
+  LiveReady<E>({int? position, bool resumed = false, Object? epoch})
+  Object? get epoch
+  bool get resumed
+  int? get position
+final class LiveRequest
+  DataScope get scope
+  LiveRequest({required DataScope scope, int? after})
+  int? get after
+sealed class LiveSignal<E>
+  LiveSignal<E>()
+abstract interface class LiveSource<E>
+  LiveSource<E>.from(Stream<LiveSignal<E>> Function(LiveRequest) open, {bool canResume, bool canPause})
+  Stream<LiveSignal<E>> open(LiveRequest request)
+  bool get canPause
+  bool get canResume
+abstract interface class LocalEdit
+  LocalEdit()
+final class MutationContext
+  CancelSignal get cancelSignal
+  DataScope get scope
+  MutationContext({required DataScope scope, required CancelSignal cancelSignal, required String operationId, int attempt = 1})
+  String get operationId
+  int get attempt
+final class NotModified<T> extends FetchResult<T>
+  NotModified<T>({ResponseInfo? info})
+  ResponseInfo? get info
+enum OutboxStatus
+  OutboxStatus()
+  bool get isOpen
+  static List<OutboxStatus> get values
+  static OutboxStatus get confirmed
+  static OutboxStatus get conflict
+  static OutboxStatus get discarded
+  static OutboxStatus get rejected
+  static OutboxStatus get replaced
+  static OutboxStatus get sending
+  static OutboxStatus get uncertain
+  static OutboxStatus get waiting
+final class Present<T> extends DataValue<T>
+  Present<T>(T value)
+  String toString()
+  T get value
+  bool ==(Object other)
+  int get hashCode
+final class QueryContext
+  CancelSignal get cancelSignal
+  DataScope get scope
+  Duration? get timeLeft
+  QueryContext({required DataScope scope, required CancelSignal cancelSignal, String operationId = '', int attempt = 1, Duration? timeLeft, Validators? validators})
+  String get operationId
+  Validators? get validators
+  int get attempt
+final class QueryKey
+  QueryKey append(List<Object?> parts)
+  QueryKey(List<Object?> parts)
+  String get canonical
+  String toString()
+  bool ==(Object other)
+  bool startsWith(QueryKey prefix)
+  int get hashCode
+abstract interface class RecordOwner<T>
+  Future<DataValue<T>> read(DataScope scope)
+  Future<void> save(DataScope scope, T value)
+  RecordOwner<T>()
+  Stream<void> changes(DataScope scope)
+final class RecordRef
+  RecordRef(String collection, String id)
+  String get collection
+  String get id
+  String toString()
+  bool ==(Object other)
+  int get hashCode
+final class RejectedFailure extends SourceFailure
+  Object? get details
+  RejectedFailure({int? statusCode, String? code, Object? details})
+  String get message
+  String? get code
+  bool get canRetry
+  bool get mayHaveBeenApplied
+  int? get statusCode
+final class ResponseInfo
+  Duration? get freshFor
+  ResponseInfo({Validators? validators, Duration? freshFor, bool mustRevalidate = false, bool storable = true})
+  Validators? get validators
+  bool get mustRevalidate
+  bool get storable
+typedef ResultFetcher<out T> = FutureOr<FetchResult<T>> Function(QueryContext)
+final class ScopeChangedFailure extends DataFailure
+  ScopeChangedFailure()
+  String get message
+sealed class SourceFailure extends DataFailure
+  SourceFailure()
+  bool get canRetry
+  bool get mayHaveBeenApplied
+final class StorageFailure extends DataFailure
+  Object? get cause
+  StorageFailure({Object? cause})
+  String get message
+sealed class StoreSelection
+  StoreSelection()
+  bool matches(QueryKey key, Set<String> tags)
+final class StoredCheckpoint
+  DateTime? get pulledAt
+  StoredCheckpoint({required int version, String? cursor, bool isRebuilding = false, DateTime? pulledAt})
+  String? get cursor
+  bool ==(Object other)
+  bool get isRebuilding
+  int get hashCode
+  int get version
+final class StoredEntry
+  DateTime get changedAt
+  DateTime get createdAt
+  DateTime? get leaseUntil
+  DateTime? get nextTryAt
+  OutboxStatus get status
+  Set<RecordRef> get records
+  Set<String> get after
+  StoredEntry({required String id, required int sequence, required OutboxStatus status, required Set<RecordRef> records, required DateTime createdAt, required DateTime changedAt, required String body, bool shows = true, bool inOrder = true, Set<String> after = const {}, DateTime? nextTryAt, String? lease, DateTime? leaseUntil})
+  String get body
+  String get id
+  String? get lease
+  bool get inOrder
+  bool get shows
+  int get sequence
+final class StoredRecord
+  RecordRef get ref
+  StoredRecord(RecordRef ref, {String? accepted, int? revision, String? shown, bool isPending = false})
+  String? get accepted
+  String? get shown
+  bool get isPending
+  int? get revision
+final class StoredValue
+  DateTime get expiresAt
+  DateTime get validatedAt
+  ResponseInfo get info
+  Set<String> get tags
+  StoredValue({required String data, required String schema, required int version, required DateTime validatedAt, required DateTime expiresAt, ResponseInfo info = const ResponseInfo(), Set<String> tags = const {}, bool invalidated = false})
+  String get data
+  String get schema
+  bool get invalidated
+  int get version
+abstract interface class SyncReader
+  Future<DateTime?> nextTime(DataScope scope, DateTime now)
+  Future<List<StoredEntry>> entries(DataScope scope, {Set<OutboxStatus>? statuses, bool? shows})
+  Future<List<StoredEntry>> entriesAfter(DataScope scope, String id)
+  Future<List<StoredEntry>> entriesOn(DataScope scope, RecordRef ref)
+  Future<List<StoredEntry>> ready(DataScope scope, {required DateTime now, required DateTime latest, required int limit})
+  Future<List<StoredRecord>> records(DataScope scope, String collection)
+  Future<List<StoredRecord>> staged(DataScope scope, String feed)
+  Future<Map<OutboxStatus, int>> counts(DataScope scope)
+  Future<StoredCheckpoint?> checkpoint(DataScope scope, String feed)
+  Future<StoredEntry?> entry(DataScope scope, String id)
+  Future<StoredRecord?> record(DataScope scope, RecordRef ref)
+  Future<String?> assignedId(DataScope scope, RecordRef ref)
+  Future<int> lastSequence(DataScope scope)
+  SyncReader()
+abstract interface class SyncWriter implements SyncReader
+  Future<void> clear(DataScope scope)
+  Future<void> clearStaged(DataScope scope, String feed)
+  Future<void> putAssignedId(DataScope scope, RecordRef ref, String id)
+  Future<void> putCheckpoint(DataScope scope, String feed, StoredCheckpoint? checkpoint)
+  Future<void> putEntry(DataScope scope, StoredEntry entry)
+  Future<void> putRecord(DataScope scope, StoredRecord record)
+  Future<void> removeFinished(DataScope scope, DateTime before)
+  Future<void> removeRecord(DataScope scope, RecordRef ref)
+  Future<void> stage(DataScope scope, String feed, StoredRecord record)
+  SyncWriter()
+final class SystemClock implements Clock
+  DateTime nowUtc()
+  Duration elapsed()
+  SystemClock()
+  Timer schedule(Duration delay, void Function() callback)
+final class TagSelection extends StoreSelection
+  Set<String> get tags
+  TagSelection(Set<String> tags)
+  bool matches(QueryKey key, Set<String> tags)
+final class TransportFailure extends SourceFailure
+  Duration? get retryAfter
+  Object? get cause
+  String get message
+  TransportFailure(TransportProblem problem, {int? statusCode, Duration? retryAfter, Object? cause})
+  TransportProblem get problem
+  bool get canRetry
+  bool get mayHaveBeenApplied
+  int? get statusCode
+enum TransportProblem
+  TransportProblem()
+  static List<TransportProblem> get values
+  static TransportProblem get interrupted
+  static TransportProblem get offline
+  static TransportProblem get rateLimited
+  static TransportProblem get server
+  static TransportProblem get timeout
+final class Validators
+  String? get etag
+  String? get lastModified
+  Validators({String? etag, String? lastModified})
+  bool get isEmpty
+abstract interface class ValueCodec<T>
+  String encode(T value)
+  String get schema
+  T decode(String data, int version)
+  ValueCodec<T>()
+  int get version
+
+# package:headwater_core/testing.dart
+final class FakeClock implements Clock
+  DateTime nowUtc()
+  Duration elapsed()
+  FakeClock({DateTime? start})
+  Timer schedule(Duration delay, void Function() callback)
+  int get activeTimers
+  void advance(Duration duration)
+  void shiftWallClock(Duration offset)
+

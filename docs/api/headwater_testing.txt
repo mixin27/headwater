@@ -1,0 +1,75 @@
+# package:headwater_testing/headwater_testing.dart
+final class FakeCall<T>
+  QueryContext get context
+  bool get isCancelled
+  bool get isFinished
+export FakeClock from headwater_core
+final class FakeLiveConnection<E>
+  LiveRequest get request
+  bool get isOpen
+  bool get isPaused
+  void drop([Object error = const TransportFailure(TransportProblem.interrupted)])
+  void ready({int? position, bool resumed = false, Object? epoch})
+  void send(LiveSignal<E> signal)
+final class FakeLiveSource<E> implements LiveSource<E>
+  FakeLiveConnection<E> get last
+  FakeLiveSource<E>({bool canResume = false, bool canPause = false})
+  List<FakeLiveConnection<E>> get connections
+  Stream<LiveSignal<E>> open(LiveRequest request)
+  bool get canPause
+  bool get canResume
+  int get openConnections
+final class FakeSource<T>
+  FakeSource<T>()
+  Future<FetchResult<T>> fetchWithInfo(QueryContext context)
+  Future<T> fetch(QueryContext context)
+  Future<void> fail(int index, [Object error = 'failed'])
+  Future<void> finish(int index, FetchResult<T> result)
+  Future<void> succeed(int index, T value, {ResponseInfo? info})
+  List<FakeCall<T>> get calls
+  int get openCalls
+final class MemoryCacheStore implements CacheStore
+  Completer<void>? get gate
+  Future<StoredValue?> read(DataScope scope, QueryKey key)
+  Future<void> clear(DataScope scope)
+  Future<void> invalidate(DataScope scope, StoreSelection selection)
+  Future<void> prune(DateTime now)
+  Future<void> remove(DataScope scope, StoreSelection selection)
+  Future<void> write(DataScope scope, QueryKey key, StoredValue value)
+  List<String> get calls
+  MemoryCacheStore()
+  Object? get failure
+  StoredValue? peek(DataScope scope, QueryKey key)
+  int get length
+  set failure(Object? value)
+  set gate(Completer<void>? value)
+  void put(DataScope scope, QueryKey key, StoredValue value)
+final class MemorySyncStore implements DurableSyncStore
+  Future<R> read<R>(Future<R> Function(SyncReader) action)
+  Future<R> write<R>(Future<R> Function(SyncWriter) action)
+  MemorySyncStore()
+  Object? get commitFailure
+  Object? get failure
+  int get commits
+  set commitFailure(Object? value)
+  set commits(int value)
+  set failure(Object? value)
+final class RecordingObserver implements DataObserver
+  List<DataEvent> get events
+  List<DataEventKind> get kinds
+  RecordingObserver()
+  int count(DataEventKind kind)
+  void onEvent(DataEvent event)
+Future<void> settle()
+
+# package:headwater_testing/http_contract.dart
+typedef ReadText = Future<FetchResult<String>> Function(Uri, QueryContext)
+typedef WriteText = Future<String> Function(Uri, String, MutationContext)
+void testHttpAdapter({required Future<FetchResult<String>> Function(Uri, QueryContext) read, required Future<String> Function(Uri, String, MutationContext) write})
+
+# package:headwater_testing/store_contract.dart
+void testCacheStore(FutureOr<CacheStore> Function() open)
+
+# package:headwater_testing/sync_store_contract.dart
+void testSyncStore(FutureOr<DurableSyncStore> Function() open)
+

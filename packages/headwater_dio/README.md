@@ -62,3 +62,8 @@ Set `connectTimeout` and `receiveTimeout` in Dio, shorter than your query's
 
 Retry and cache interceptors are not needed, and would repeat work that
 headwater already does. A retry interceptor could also send a write twice.
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

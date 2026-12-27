@@ -1,0 +1,135 @@
+# package:headwater_realtime/headwater_realtime.dart
+final class LiveChannel
+  FutureOr<void> Function() get close
+  LiveChannel({required Stream<Object?> messages, required void Function(Object?) send, required FutureOr<void> Function() close})
+  Stream<Object?> get messages
+  void Function(Object?) get send
+final class LiveContext
+  CancelSignal get cancelSignal
+  DataScope get scope
+enum LiveDelivery
+  LiveDelivery()
+  static List<LiveDelivery> get values
+  static LiveDelivery get every
+  static LiveDelivery get latest
+export LiveEvent from headwater_core
+final class LiveFeed<E> extends LiveTopic<void, E>
+  FutureOr<int?> Function(QueryContext) get reload
+  FutureOr<void> Function(LiveContext, List<LiveEvent<E>>) get onEvents
+  LiveFeed<E>({required QueryKey key, required LiveSource<E> source, required FutureOr<void> Function(LiveContext, List<LiveEvent<E>>) onEvents, required FutureOr<int?> Function(QueryContext) reload, required LiveDelivery delivery, LivePolicy policy = const LivePolicy(), String? label})
+final class LiveFrame
+  LiveFrame(String topic, LiveSignal<Object?> signal)
+  LiveFrame.toAll(LiveSignal<Object?> signal)
+  LiveSignal<Object?> get signal
+  String? get topic
+export LiveHeartbeat from headwater_core
+final class LiveHub implements ClientExtension, Inspectable
+  DataClient get client
+  Inspection inspect()
+  LiveHub(DataClient client, {int maxEvents = 32768, int? maxBytes})
+  LiveState<S> peek<S, E>(LiveTopic<S, E> topic)
+  Map<QueryKey, LiveStats> get stats
+  Stream<LiveState<S>> watch<S, E>(LiveTopic<S, E> topic)
+  int get maxBytes
+  int get maxEvents
+  int get waitingEvents
+  void clientClosed()
+  void close()
+  void revalidate(Duration delay)
+  void scopeChanged()
+final class LivePolicy
+  Duration get connectTimeout
+  Duration get degradedRetry
+  Duration get gapWait
+  Duration get linger
+  Duration get loadTimeout
+  Duration get maxReconnectDelay
+  Duration get publishInterval
+  Duration get reconnectDelay
+  Duration get recoveryDelay
+  Duration? get idleTimeout
+  LivePolicy({Duration publishInterval = const Duration(milliseconds: 100), int maxEvents = 4096, int maxBytes = 4 * 1024 * 1024, Duration linger = const Duration(seconds: 10), Duration gapWait = const Duration(milliseconds: 250), int maxRecoveries = 5, Duration recoveryDelay = const Duration(milliseconds: 500), Duration degradedRetry = const Duration(minutes: 1), Duration reconnectDelay = const Duration(milliseconds: 500), Duration maxReconnectDelay = const Duration(seconds: 30), Duration connectTimeout = const Duration(seconds: 30), Duration loadTimeout = const Duration(seconds: 30), Duration? idleTimeout})
+  int get maxBytes
+  int get maxEvents
+  int get maxRecoveries
+final class LivePoll<E>
+  List<LiveEvent<E>> get events
+  LivePoll<E>(List<LiveEvent<E>> events, {int? position})
+  int? get position
+export LiveReady from headwater_core
+export LiveRequest from headwater_core
+export LiveSignal from headwater_core
+final class LiveSnapshot<S>
+  LiveSnapshot<S>(S value, {int? through})
+  S get value
+  int? get through
+final class LiveSocket
+  Duration get maxReconnectDelay
+  Duration get reconnectDelay
+  Duration? get idleTimeout
+  Future<LiveChannel> Function(DataScope) get connect
+  LiveFrame? Function(Object?) get read
+  LiveSocket({required Future<LiveChannel> Function(DataScope) connect, required Object? Function(String, int?) subscribe, required Object? Function(String) unsubscribe, required LiveFrame? Function(Object?) read, bool canResume = false, Duration? idleTimeout, Object? Function()? ping, Duration reconnectDelay = const Duration(milliseconds: 500), Duration maxReconnectDelay = const Duration(seconds: 30), Clock? clock})
+  LiveSource<E> topic<E>(String name, {required E Function(Object?) decode})
+  Object? Function()? get ping
+  Object? Function(String) get unsubscribe
+  Object? Function(String, int?) get subscribe
+  bool get canResume
+  int get connections
+export LiveSource from headwater_core
+final class LiveState<S>
+  DataFailure? get failure
+  DataValue<S> get value
+  LiveState<S>({required DataValue<S> value, required LiveStatus status, DataFailure? failure, int? position, int revision = 0})
+  LiveState<S>.empty({DataFailure? failure})
+  LiveStatus get status
+  S? get valueOrNull
+  String toString()
+  bool get hasValue
+  bool get isCurrent
+  int get revision
+  int? get position
+final class LiveStats
+  Duration get maxDelay
+  Duration? get lastRecovery
+  LiveStatus get status
+  String toString()
+  int get applied
+  int get connections
+  int get duplicates
+  int get gaps
+  int get listeners
+  int get loads
+  int get maxWaitingBytes
+  int get maxWaitingEvents
+  int get overflows
+  int get published
+  int get received
+  int get replaced
+  int get waitingEvents
+enum LiveStatus
+  LiveStatus()
+  static List<LiveStatus> get values
+  static LiveStatus get connecting
+  static LiveStatus get degraded
+  static LiveStatus get live
+  static LiveStatus get recovering
+  static LiveStatus get unverified
+sealed class LiveTopic<S, E>
+  LiveDelivery get delivery
+  LivePolicy get policy
+  LiveSource<E> get source
+  QueryKey get key
+  String? get label
+final class LiveView<S, E> extends LiveTopic<S, E>
+  FutureOr<LiveSnapshot<S>> Function(QueryContext) get load
+  LiveView<S, E>({required QueryKey key, required LiveSource<E> source, required FutureOr<LiveSnapshot<S>> Function(QueryContext) load, required S Function(S, List<LiveEvent<E>>) apply, required LiveDelivery delivery, LivePolicy policy = const LivePolicy(), String? label})
+  S Function(S, List<LiveEvent<E>>) get apply
+final class ServerSentEvent
+  ServerSentEvent(String data, {String event = 'message', String? id})
+  String get data
+  String get event
+  String? get id
+LiveSource<E> pollingSource<E>({required Duration interval, required Future<LivePoll<E>> Function(LiveRequest) poll, Clock? clock})
+Stream<ServerSentEvent> readServerSentEvents(Stream<List<int>> bytes, {int maxLength = 1024 * 1024})
+

@@ -117,5 +117,6 @@ help.
 
 ## Platforms
 
-Tested on iOS and macOS. It has no platform code, so it should work wherever
-Flutter does.
+Tested on iOS, Android and macOS. It has no platform code, so it should work
+wherever Flutter does. See
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

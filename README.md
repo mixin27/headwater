@@ -88,6 +88,12 @@ flutter run
 
 The examples simulate their data source, so they need no server.
 
+## What it runs on
+
+Every package is a preview, and some are experimental.
+[COMPATIBILITY.md](COMPATIBILITY.md) lists the platforms and versions, how far each
+part is proven, and what an upgrade does to your code, saved data and servers.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see

@@ -1,0 +1,312 @@
+# package:headwater/headwater.dart
+export Absent from headwater_core
+export AccessFailure from headwater_core
+export AccessProblem from headwater_core
+final class BatchItem<T>
+  BatchItem<T>.failure(SourceFailure _failure)
+  BatchItem<T>.value(T _value)
+export CacheMissFailure from headwater_core
+export CacheStore from headwater_core
+export CancelController from headwater_core
+export CancelSignal from headwater_core
+export CancelledFailure from headwater_core
+export CapacityFailure from headwater_core
+final class ClientConfig
+  CacheStore? get store
+  ClientConfig({QueryPolicy defaultPolicy = const QueryPolicy(), int maxInactiveQueries = 256, EvictionPolicy eviction = EvictionPolicy.leastRecent, Clock? clock, List<DataObserver> observers = const [], int maxConcurrentReads = 6, int maxReadsPerGroup = 4, int maxBackgroundReads = 2, bool adaptsToServer = false, int maxConcurrentMutations = 4, int maxWaiting = 256, Duration cancelGrace = const Duration(seconds: 2), Future<bool> Function(DataScope)? onUnauthenticated, CacheStore? store, Duration storeTimeout = const Duration(seconds: 2), EntityHost? entities, Random? random})
+  Clock? get clock
+  Duration get cancelGrace
+  Duration get storeTimeout
+  EntityHost? get entities
+  EvictionPolicy get eviction
+  Future<bool> Function(DataScope)? get onUnauthenticated
+  List<DataObserver> get observers
+  QueryPolicy get defaultPolicy
+  Random? get random
+  bool get adaptsToServer
+  int get maxBackgroundReads
+  int get maxConcurrentMutations
+  int get maxConcurrentReads
+  int get maxInactiveQueries
+  int get maxReadsPerGroup
+  int get maxWaiting
+abstract interface class ClientExtension
+  ClientExtension()
+  void clientClosed()
+  void revalidate(Duration delay)
+  void scopeChanged()
+final class ClientLink
+  Clock get clock
+  Random get random
+  String newId()
+  int newTrace()
+  void detach()
+  void emit(DataEventKind kind, {String? label, int? trace, String? reason, int? count})
+final class ClientStats
+  String toString()
+  int get mutations
+  int get queries
+  int get reads
+  int get requests
+  int get watchers
+export Clock from headwater_core
+export ClosedFailure from headwater_core
+export ConfigurationFailure from headwater_core
+export DataCause from headwater_core
+final class DataClient
+  ClientConfig get config
+  ClientLink attach(ClientExtension extension)
+  ClientStats get stats
+  DataClient({DataScope scope = const DataScope(), ClientConfig config = const ClientConfig()})
+  DataScope get scope
+  DataSnapshot<T> peek<T>(DataQuery<T> query)
+  Future<List<Inspection>> inspect()
+  Future<T> fetch<T>(DataQuery<T> query, {ReadMode? mode, RequestPriority priority = RequestPriority.normal})
+  Future<T> fetchOnce<T>({required QueryKey key, required FutureOr<T> Function(QueryContext) fetcher, ReadMode? mode, QueryPolicy? policy, Set<String>? tags, ValueCodec<T>? codec, String? label})
+  Future<T> refresh<T>(DataQuery<T> query, {bool supersede = false, RequestPriority priority = RequestPriority.critical})
+  Future<void> changeScope(DataScope newScope, {bool purge = true})
+  Future<void> close()
+  MutationHandle<R> mutate<I, R>(DataMutation<I, R> mutation, I input, {String? operationId})
+  Pager<T, C> openPages<T, C extends Object>(InfiniteDataQuery<T, C> query, {C? from})
+  PrefetchHandle prefetch<T>(DataQuery<T> query)
+  ReadHandle<T> start<T>(DataQuery<T> query, {ReadMode? mode, RequestPriority priority = RequestPriority.normal})
+  Stream<DataSnapshot<C>> watchDependent<P, C>(DataQuery<P> parent, DataQuery<C>? Function(P) child)
+  Stream<DataSnapshot<T>> watch<T>(DataQuery<T> query, {ReadMode? mode, Duration? pollInterval})
+  bool get isClosed
+  void addObserver(DataObserver observer)
+  void evict(QueryKey key, {bool exact = true})
+  void invalidate(QueryKey key, {bool exact = true})
+  void invalidateTags(Set<String> tags)
+  void releaseMemory()
+  void removeObserver(DataObserver observer)
+  void revalidate({Duration spread = const Duration(seconds: 1)})
+export DataEvent from headwater_core
+export DataEventKind from headwater_core
+export DataFailure from headwater_core
+export DataFormatFailure from headwater_core
+final class DataMutation<I, R>
+  DataMutation<I, R>({required FutureOr<R> Function(I, MutationContext) send, bool safeToRepeat = false, String Function(I)? lane, Set<String> invalidatesTags = const {}, List<QueryKey> Function(I)? invalidatesKeys, List<LocalEdit> Function(I)? edits, List<LocalEdit> Function(R, I)? results, Duration timeout = const Duration(seconds: 30), RetryPolicy retry = const RetryPolicy(), String? label})
+  Duration get timeout
+  FutureOr<R> Function(I, MutationContext) get send
+  List<LocalEdit> Function(I)? get edits
+  List<LocalEdit> Function(R, I)? get results
+  List<QueryKey> Function(I)? get invalidatesKeys
+  RetryPolicy get retry
+  Set<String> get invalidatesTags
+  String Function(I)? get lane
+  String? get label
+  bool get safeToRepeat
+export DataObserver from headwater_core
+final class DataPage<T, C extends Object>
+  C? get next
+  C? get previous
+  DataPage<T, C>({required List<T> items, C? next, C? previous})
+  List<T> get items
+  static JsonValueCodec<DataPage<T, C>> jsonCodec<T, C extends Object>({required String schema, required Object? Function(T) toJson, required T Function(Object?) fromJson, int version = 1})
+final class DataQuery<T>
+  DataQuery<T>({required QueryKey key, required FutureOr<T> Function(QueryContext) fetcher, QueryPolicy? policy, Set<String>? tags, ValueCodec<T>? codec, RecordOwner<T>? owner, EntityShape<T>? entities, String? group, String? label})
+  DataQuery<T>.withInfo({required QueryKey key, required FutureOr<FetchResult<T>> Function(QueryContext) fetcher, QueryPolicy? policy, Set<String>? tags, ValueCodec<T>? codec, RecordOwner<T>? owner, EntityShape<T>? entities, String? group, String? label})
+  EntityShape<T>? get entities
+  QueryKey get key
+  QueryPolicy? get policy
+  RecordOwner<T>? get owner
+  Set<String>? get tags
+  String? get group
+  String? get label
+  ValueCodec<T>? get codec
+export DataScope from headwater_core
+export DataSnapshot from headwater_core
+export DataValue from headwater_core
+export DurableSyncStore from headwater_core
+export EditResult from headwater_core
+export EntityBinding from headwater_core
+export EntityHost from headwater_core
+export EntityShape from headwater_core
+enum EvictionPolicy
+  EvictionPolicy()
+  static EvictionPolicy get leastRecent
+  static EvictionPolicy get leastUsed
+  static List<EvictionPolicy> get values
+export FetchActivity from headwater_core
+export FetchFailure from headwater_core
+export FetchResult from headwater_core
+export Fetched from headwater_core
+export Fetcher from headwater_core
+export Freshness from headwater_core
+final class InfiniteDataQuery<T, C extends Object>
+  EntityShape<List<T>>? get entities
+  FutureOr<DataPage<T, C>> Function(QueryContext, C)? get fetchPrevious
+  FutureOr<DataPage<T, C>> Function(QueryContext, C?) get fetchPage
+  InfiniteDataQuery<T, C>({required QueryKey key, required FutureOr<DataPage<T, C>> Function(QueryContext, C?) fetchPage, required Object Function(T) idOf, FutureOr<DataPage<T, C>> Function(QueryContext, C)? fetchPrevious, int maxPages = 10, bool prefetchNext = false, QueryPolicy? policy, Set<String>? tags, ValueCodec<DataPage<T, C>>? codec, EntityShape<List<T>>? entities, String? group, String? label})
+  Object Function(T) get idOf
+  QueryKey get key
+  QueryPolicy? get policy
+  Set<String>? get tags
+  String? get group
+  String? get label
+  ValueCodec<DataPage<T, C>>? get codec
+  bool get prefetchNext
+  int get maxPages
+export Inspectable from headwater_core
+export Inspection from headwater_core
+export JsonValueCodec from headwater_core
+export KeySelection from headwater_core
+export LiveEvent from headwater_core
+export LiveHeartbeat from headwater_core
+export LiveReady from headwater_core
+export LiveRequest from headwater_core
+export LiveSignal from headwater_core
+export LiveSource from headwater_core
+export LocalEdit from headwater_core
+final class MutationCancelled<R> extends MutationOutcome<R>
+final class MutationConfirmed<R> extends MutationOutcome<R>
+  R get value
+export MutationContext from headwater_core
+final class MutationHandle<R>
+  Future<MutationOutcome<R>> get outcome
+  MutationStatus get status
+  String get id
+  bool cancel()
+sealed class MutationOutcome<R>
+  MutationOutcome<R>()
+final class MutationRejected<R> extends MutationOutcome<R>
+  DataFailure get failure
+enum MutationStatus
+  MutationStatus()
+  static List<MutationStatus> get values
+  static MutationStatus get done
+  static MutationStatus get sending
+  static MutationStatus get waiting
+final class MutationUncertain<R> extends MutationOutcome<R>
+  DataFailure get failure
+export NotModified from headwater_core
+export OutboxStatus from headwater_core
+final class PageEdge
+  DataFailure? get failure
+  PageEdge(PageEdgeStatus status, [DataFailure? failure])
+  PageEdgeStatus get status
+  String toString()
+  bool ==(Object other)
+  int get hashCode
+enum PageEdgeStatus
+  PageEdgeStatus()
+  static List<PageEdgeStatus> get values
+  static PageEdgeStatus get end
+  static PageEdgeStatus get failed
+  static PageEdgeStatus get loading
+  static PageEdgeStatus get ready
+final class PagedSnapshot<T>
+  DataFailure? get failure
+  List<T> get items
+  PageEdge get next
+  PageEdge get previous
+  PagedSnapshot<T>({required List<T> items, required PageEdge next, required PageEdge previous, bool hasValue = true, bool isFetching = false, bool isStale = false, bool hasPendingWrites = false, DataFailure? failure})
+  PagedSnapshot<T>.empty({bool isFetching = false, DataFailure? failure})
+  String toString()
+  bool ==(Object other)
+  bool get hasPendingWrites
+  bool get hasValue
+  bool get isFetching
+  bool get isLoading
+  bool get isRefreshing
+  bool get isStale
+  int get hashCode
+final class Pager<T, C extends Object>
+  Future<void> refresh()
+  InfiniteDataQuery<T, C> get query
+  PagedSnapshot<T> get snapshot
+  Stream<PagedSnapshot<T>> get stream
+  bool get isClosed
+  int get pageCount
+  void close()
+  void loadNext()
+  void loadPrevious()
+  void pause()
+  void restart()
+  void resume()
+final class PrefetchHandle
+  Future<PrefetchOutcome> get outcome
+  void cancel()
+enum PrefetchOutcome
+  PrefetchOutcome()
+  static List<PrefetchOutcome> get values
+  static PrefetchOutcome get alreadyFresh
+  static PrefetchOutcome get cancelled
+  static PrefetchOutcome get dropped
+  static PrefetchOutcome get failed
+  static PrefetchOutcome get loaded
+export Present from headwater_core
+final class QueryBatch<I, T>
+  DataQuery<T> query(QueryKey key, I item, {QueryPolicy? policy, Set<String>? tags, ValueCodec<T>? codec, EntityShape<T>? entities})
+  Duration get timeout
+  Duration get window
+  FutureOr<Map<I, BatchItem<T>>> Function(QueryContext, List<I>) get load
+  QueryBatch<I, T>({required FutureOr<Map<I, BatchItem<T>>> Function(QueryContext, List<I>) load, Duration window = const Duration(milliseconds: 10), int maxSize = 50, Duration timeout = const Duration(seconds: 30), String? group, String? label})
+  String? get group
+  String? get label
+  int get maxSize
+export QueryContext from headwater_core
+final class QueryEdit<T> implements LocalEdit
+  DataQuery<T> get query
+  QueryEdit<T>(DataQuery<T> query, T Function(T) update)
+  T Function(T) get update
+export QueryKey from headwater_core
+final class QueryPolicy
+  Duration get maxAge
+  Duration get retentionTime
+  Duration get staleTime
+  Duration get timeout
+  QueryPolicy({ReadMode mode = ReadMode.staleWhileRevalidate, Duration staleTime = const Duration(seconds: 30), Duration retentionTime = const Duration(minutes: 5), Duration maxAge = const Duration(hours: 24), bool staleIfError = false, Duration timeout = const Duration(seconds: 30), RetryPolicy retry = const RetryPolicy()})
+  ReadMode get mode
+  RetryPolicy get retry
+  bool get staleIfError
+  void validate()
+final class ReadHandle<T>
+  Future<T> get result
+  void cancel()
+enum ReadMode
+  ReadMode()
+  static List<ReadMode> get values
+  static ReadMode get cacheAndNetwork
+  static ReadMode get cacheFirst
+  static ReadMode get cacheOnly
+  static ReadMode get networkFirst
+  static ReadMode get networkOnly
+  static ReadMode get noStore
+  static ReadMode get staleWhileRevalidate
+export RecordOwner from headwater_core
+export RecordRef from headwater_core
+export RejectedFailure from headwater_core
+enum RequestPriority
+  RequestPriority()
+  static List<RequestPriority> get values
+  static RequestPriority get background
+  static RequestPriority get critical
+  static RequestPriority get normal
+  static RequestPriority get prefetch
+  static RequestPriority get visible
+export ResponseInfo from headwater_core
+export ResultFetcher from headwater_core
+final class RetryPolicy
+  Duration get baseDelay
+  Duration get maxDelay
+  RetryPolicy({int maxAttempts = 3, Duration baseDelay = const Duration(milliseconds: 250), Duration maxDelay = const Duration(seconds: 5)})
+  RetryPolicy.none()
+  int get maxAttempts
+export ScopeChangedFailure from headwater_core
+export SourceFailure from headwater_core
+export StorageFailure from headwater_core
+export StoreSelection from headwater_core
+export StoredCheckpoint from headwater_core
+export StoredEntry from headwater_core
+export StoredRecord from headwater_core
+export StoredValue from headwater_core
+export SyncReader from headwater_core
+export SyncWriter from headwater_core
+export SystemClock from headwater_core
+export TagSelection from headwater_core
+export TransportFailure from headwater_core
+export TransportProblem from headwater_core
+export Validators from headwater_core
+export ValueCodec from headwater_core
+

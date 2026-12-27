@@ -232,7 +232,7 @@ final class SyncServer<S extends SyncSession, Db> {
     return store.write(partition, (writer) async {
       final changes = RecordChanges(writer, _feedOf.keys.toSet());
       final result = await work(changes);
-      await changes.save(null);
+      await saveChanges(changes, null);
       return result;
     });
   }
@@ -464,7 +464,7 @@ final class SyncServer<S extends SyncSession, Db> {
             _feedOf.keys.toSet(),
             session: session,
             id: id,
-            bases: bases,
+            bases: {for (final base in bases) (base.collection, base.id)},
           );
           try {
             final calls = await _readCalls(session, write['operations']);
@@ -477,7 +477,7 @@ final class SyncServer<S extends SyncSession, Db> {
             onOwnError();
             rethrow;
           }
-          final records = await changes.save((
+          final records = await saveChanges(changes, (
             principal: session.principal,
             write: id,
           ));

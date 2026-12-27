@@ -121,3 +121,8 @@ records.commit([products.put(changed), products.remove(9, revision: 14)]);
 - `id`, `revision`, `merge`, `get`, `set` and patches must not have side effects.
 - Records that the server no longer returns leave the list, but other queries
   keep them until they load again. Use `remove` when you know one is deleted.
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

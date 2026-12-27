@@ -1,11 +1,13 @@
 # Security policy
 
-headwater holds application data in memory for one user or tenant at a time. We
-treat these as vulnerabilities:
+headwater holds application data for one user or tenant at a time, in memory and, if
+you choose so, on disk. Its servers hold the data of many. We treat these as
+vulnerabilities:
 
 - data loaded for one scope becoming visible in another
 - keys, scopes, values or original error text appearing in diagnostic events or
   in the text form of a headwater type
+- a device that reads or changes records on a server that its user may not
 
 ## Supported versions
 

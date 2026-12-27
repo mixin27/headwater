@@ -2,26 +2,45 @@
 
 Maintainer document. Do not link to it from public text.
 
-**Now:** M9 is built and waits for review. **Next:** M10, after approval: platform
-hardening, API audit, stable releases. Known before it starts: no run on Android or in
-GitHub's CI so far.
+**Now:** M10 is built and waits for review. Nothing is published. **Next:** the
+maintainer pushes, so that CI runs for the first time, and decides on the versions. See
+[releasing](releasing.md).
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
 | M0 | Workspace, repository files, checks, CI, command-line example | `headwater_core`, `headwater` | Done locally. CI has not run |
 | M1 | Scope, keys, clock, cancellation, memory cache, shared requests, stale-while-revalidate | | Done locally |
 | M2 | All read modes, scheduler, deadlines, retries, polling, tags, basic mutations. Developer preview | `headwater_dio`, `headwater_testing` | Done locally |
-| M3 | Disk cache, app-owned database, widgets. Starts with a spike on adding our tables to an app's Drift database | `headwater_drift`, `headwater_flutter` | Done locally. Not run on Android |
-| M4 | Paging, normalized records, optimistic edits. Flutter preview | `headwater_entities` | Done locally. Not run on Android |
-| M5 | Live topics, gap recovery, bounded buffers. Live preview | `headwater_realtime` | Done locally. Not run on Android |
-| M6 | Outbox, commands, groups, conflicts, `examples/pos_register`. Offline preview | `headwater_sync` | Done locally. Not run on Android |
-| M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | Done locally. Not run on Android |
+| M3 | Disk cache, app-owned database, widgets. Starts with a spike on adding our tables to an app's Drift database | `headwater_drift`, `headwater_flutter` | Done locally |
+| M4 | Paging, normalized records, optimistic edits. Flutter preview | `headwater_entities` | Done locally |
+| M5 | Live topics, gap recovery, bounded buffers. Live preview | `headwater_realtime` | Done locally |
+| M6 | Outbox, commands, groups, conflicts, `examples/pos_register`. Offline preview | `headwater_sync` | Done locally |
+| M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | Done locally |
 | M8 | Protocol v1, fixtures, Node.js SDK | `headwater_protocol`, `server/node` (npm: `headwater-server`) | Done locally |
 | M9 | Dart server SDK, conformance runner | `headwater_server`, `headwater_conformance` | Done locally |
-| M10 | Platform hardening, API audit, stable releases | | |
+| M10 | Platform hardening, API audit, release steps | | Done locally. CI has not run, nothing is published |
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
+
+## Evidence: M10, 2026-12-27
+
+Same machine and SDKs as below. Decisions:
+[ADR 12](adr/0012-public-api-and-releases.md).
+
+| Requirement | Evidence |
+|---|---|
+| All applicable tests | `dart run tool/check.dart`: all 46 steps pass with PostgreSQL 18.6 |
+| Browser | `dart run tool/check.dart --suite browser`: 11 packages pass in Chrome |
+| Android | The integration tests of `feed`, `market`, `offline_catalog` and `pos_register` pass on an emulator with API 35, as debug builds |
+| API audit | `docs/api` holds the public API of each Dart package, and the `api` step fails if it changes |
+| Supported targets | `COMPATIBILITY.md` says for each package where tests ran, and where it is only expected to work |
+| Release checks | `dart run tool/release.dart`: the dry run passes for all 14 packages. Run in a clone with these changes committed |
+
+- `pos_register` first failed on Android. Its test did not wait long enough after a
+  crash while sending, which takes up to 45 seconds, and it expected the refreshed list
+  as soon as the status showed. Only the test changed. It has passed once on Android
+  since then.
 
 ## Evidence: M9, 2026-12-27
 
@@ -365,23 +384,20 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
 
 - CI has never run. It needs the GitHub repository. Windows, Linux and Dart
   3.10.0 are therefore untested.
-- Web is tested in Node.js, not in a browser. Saving on disk has not run on the
-  web at all, only compiled.
-- Android has not been run, and neither has a physical device.
+- `headwater_flutter` has not run in a browser. Of the browsers, only Chrome was used.
+- No physical device has been used, only simulators and emulators.
 - Flutter 3.38.0, the lowest allowed, has not been run. Its source was checked
   for the one newer API that the widgets needed.
 - `TickerMode.of` is deprecated. Replace it when the lowest Flutter is 3.41.
 - `flutter_test` holds `test` back for the whole workspace.
 - Clients or isolates that share one store are not coordinated.
-- The Dio adapter has not run in a browser. Only its failure mapping is tested in
-  Node.js.
 - Events are applied on the isolate of the app. ADR 7 has the numbers.
-- Live topics have not run in a browser, against a real backend, or for hours.
+- Live topics have not run against a real backend or for hours. Server-sent events have
+  not run in a browser.
 - Profile builds were measured on a fast computer only, not on a phone.
 - The compiled DevTools extension is not in git. Build it before publishing.
 - The DevTools extension has not been opened from a Flutter app or an IDE.
-- Offline writes have not run against a real backend, in a browser or in a
-  background task. Two engines on one file are tested only in one
+- Offline writes have not run against a real backend or in a background task. Two engines on one file are tested only in one
   process and with two connections.
 - `ADR 8` lists what offline writes do not solve, such as the wait of up to 45
   seconds after a crash while sending.

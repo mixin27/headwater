@@ -1,0 +1,37 @@
+# package:headwater_entities/headwater_entities.dart
+final class EntityIndex<E, K extends Object>
+  EntityIndex<E, K>(EntityType<E> type, K? Function(E) key)
+  EntityType<E> get type
+  K? Function(E) get key
+abstract base class EntityPart<E>
+  static EntityPart<E> of<E, P extends Object>(EntityShape<P> shape, {required P? Function(E) get, required E Function(E, P) set})
+export EntityShape from headwater_core
+final class EntityStore implements EntityHost, Inspectable
+  E? get<E>(EntityType<E> type, Object id)
+  EntityBinding<T> bind<T>(DataScope scope, EntityShape<T> shape, void Function({required bool reload}) onChanged)
+  EntityStore()
+  Inspection inspect()
+  List<E> lookup<E, K extends Object>(EntityIndex<E, K> index, K key)
+  Stream<E?> watch<E>(EntityType<E> type, Object id)
+  Stream<List<E>> watchIndex<E, K extends Object>(EntityIndex<E, K> index, K key)
+  bool commit(List<LocalEdit> changes, {String? operationId})
+  int get length
+  void begin(DataScope scope, String operationId, List<LocalEdit> edits)
+  void changeScope(DataScope scope, {required bool purge})
+  void close()
+  void open(DataScope scope)
+  void settle(DataScope scope, String operationId, EditResult result, List<LocalEdit> results)
+final class EntityType<E>
+  Comparable<dynamic>? Function(E)? get revision
+  E Function(E, E)? get merge
+  EntityShape<E> get one
+  EntityShape<List<E>> get list
+  EntityType<E>(String name, {required Object Function(E) id, Comparable<dynamic>? Function(E)? revision, E Function(E, E)? merge, List<EntityPart<E>> parts = const []})
+  List<EntityPart<E>> get parts
+  LocalEdit patch(Object id, E Function(E) change)
+  LocalEdit put(E value)
+  LocalEdit remove(Object id, {Comparable<dynamic>? revision})
+  Object Function(E) get id
+  String get name
+export LocalEdit from headwater_core
+

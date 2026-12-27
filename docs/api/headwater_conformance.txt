@@ -1,0 +1,50 @@
+# package:headwater_conformance/headwater_conformance.dart
+typedef Answer = ({Object? body, HttpHeaders headers, int status})
+final class Check
+  Check(String name, String about, Future<void> Function(TestServer) run, {bool needsCrash = false, bool isSlow = false})
+  Future<void> Function(TestServer) get run
+  String get about
+  String get name
+  bool get isSlow
+  bool get needsCrash
+final class CheckFailed implements Exception
+  CheckFailed(String message)
+  String get message
+  String toString()
+final class CheckResult
+  Check get check
+  CheckResult(Check check, CheckStatus status, {String? reason, Duration? time})
+  CheckStatus get status
+  Duration? get time
+  String? get reason
+enum CheckStatus
+  CheckStatus()
+  static CheckStatus get failed
+  static CheckStatus get passed
+  static CheckStatus get skipped
+  static List<CheckStatus> get values
+final class EventReader
+  Future<({Object? data, String event})> next({Duration within = patience, bool withComments = false})
+  void close()
+typedef Json = Map<String, Object?>
+typedef Page = ({String cursor, bool hasMore, List<Map<String, Object?>> records})
+typedef StreamEvent = ({Object? data, String event})
+final class TestServer
+  Future<({Object? body, HttpHeaders headers, int status})> request(String method, String path, {String? as, Map<String, String>? query, Map<String, String>? headers, String? text})
+  Future<({String cursor, bool hasMore, List<Map<String, Object?>> records})?> pull({String? cursor, int? limit, String as = 'anna'})
+  Future<EventReader> listen(String as, {String feed = 'shop'})
+  Future<List<Map<String, Object?>>> push(List<Map<String, Object?>> writes, {String as = 'anna'})
+  Future<void> close()
+  Future<void> kill()
+  Future<void> perform(Map<String, Object?> action)
+  Future<void> restart()
+  Future<void> start()
+  List<String> get output
+  List<String>? get command
+  TestServer({required Uri url, required Uri control, List<String>? command})
+  Uri get control
+  Uri get url
+  bool get canCrash
+List<Check> get allChecks
+Stream<CheckResult> runChecks(TestServer server, {Iterable<Check>? checks, bool withSlow = false})
+

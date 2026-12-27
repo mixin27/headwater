@@ -1,0 +1,128 @@
+# package:headwater_devtools/headwater_devtools.dart
+final class DataRecorder implements DataObserver
+  DataClient get client
+  DataRecorder(DataClient client, {int maxEvents = 2000, double sampling = 1})
+  Future<DataReport> report()
+  Iterable<RecordedEvent> after(int sequence, {int limit = 200})
+  List<RecordedEvent> get events
+  bool get isRecording
+  double get sampling
+  int get dropped
+  int get lastSequence
+  int get maxEvents
+  int get skipped
+  void clear()
+  void onEvent(DataEvent event)
+  void start()
+  void stop()
+final class DataReport
+  DataReport({required List<Inspection> parts, required List<RecordedEvent> events, int dropped = 0, int skipped = 0})
+  DataReport.fromJson(Map<String, Object?> json)
+  DataSummary get summary
+  List<Inspection> get parts
+  List<RecordedEvent> get events
+  Map<String, Object> toJson()
+  String toJsonText()
+  String toText({int maxEvents = 50})
+  int get dropped
+  int get skipped
+  static List<Inspection> parseParts(Object? json)
+  static List<Object> partsToJson(List<Inspection> parts)
+  static List<RecordedEvent> parseEvents(Object? json)
+final class DataSummary
+  DataSummary.of(Iterable<RecordedEvent> events)
+  Map<DataCause, int> get causes
+  Map<String, int> get reasons
+  Spread get firstLoads
+  Spread get refreshes
+  Spread get waits
+  double? get savedShare
+  int count(DataEventKind kind)
+  int get joined
+  int get sent
+  int get served
+final class DataTrace
+  DataCause? get cause
+  DataEvent? get end
+  Duration get startedAt
+  Duration get waited
+  List<RecordedEvent> get events
+  String? get label
+  String? get reason
+  int get id
+  int get joined
+  int get sent
+  int? get parent
+  int? get query
+  static List<DataTrace> group(Iterable<RecordedEvent> events)
+final class DevToolsConnection
+  DataRecorder? get recorder
+  void close()
+final class RecordedEvent
+  DataEvent get event
+  Map<String, Object> toJson()
+  RecordedEvent(int sequence, DataEvent event)
+  int get sequence
+  static RecordedEvent? tryParse(Object? json)
+final class Spread
+  Duration? at(double share)
+  Duration? get median
+  Duration? get p95
+  Spread.of(Iterable<Duration> durations)
+  int get count
+DevToolsConnection connectDevTools(DataClient client, {String name = 'client', int maxEvents = 2000})
+
+# package:headwater_devtools/model.dart
+final class DataReport
+  DataReport({required List<Inspection> parts, required List<RecordedEvent> events, int dropped = 0, int skipped = 0})
+  DataReport.fromJson(Map<String, Object?> json)
+  DataSummary get summary
+  List<Inspection> get parts
+  List<RecordedEvent> get events
+  Map<String, Object> toJson()
+  String toJsonText()
+  String toText({int maxEvents = 50})
+  int get dropped
+  int get skipped
+  static List<Inspection> parseParts(Object? json)
+  static List<Object> partsToJson(List<Inspection> parts)
+  static List<RecordedEvent> parseEvents(Object? json)
+final class DataSummary
+  DataSummary.of(Iterable<RecordedEvent> events)
+  Map<DataCause, int> get causes
+  Map<String, int> get reasons
+  Spread get firstLoads
+  Spread get refreshes
+  Spread get waits
+  double? get savedShare
+  int count(DataEventKind kind)
+  int get joined
+  int get sent
+  int get served
+final class DataTrace
+  DataCause? get cause
+  DataEvent? get end
+  Duration get startedAt
+  Duration get waited
+  List<RecordedEvent> get events
+  String? get label
+  String? get reason
+  int get id
+  int get joined
+  int get sent
+  int? get parent
+  int? get query
+  static List<DataTrace> group(Iterable<RecordedEvent> events)
+final class RecordedEvent
+  DataEvent get event
+  Map<String, Object> toJson()
+  RecordedEvent(int sequence, DataEvent event)
+  int get sequence
+  static RecordedEvent? tryParse(Object? json)
+final class Spread
+  Duration? at(double share)
+  Duration? get median
+  Duration? get p95
+  Spread.of(Iterable<Duration> durations)
+  int get count
+

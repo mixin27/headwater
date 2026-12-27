@@ -71,3 +71,8 @@ does nothing.
   server, so update the server first.
 - A write larger than 1 MiB is refused with `too_large`.
 - `follow` is optional, and so is `capabilities`, which tells what a server offers.
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

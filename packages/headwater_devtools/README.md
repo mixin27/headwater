@@ -79,3 +79,8 @@ operations and feeds. Do not build a label from user data.
 - "Saved" is an estimate. It is the share of reads that did not start a request.
 - Times are measured in the app. They do not include drawing.
 - Numbers cover only the events that are still in the recording.
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

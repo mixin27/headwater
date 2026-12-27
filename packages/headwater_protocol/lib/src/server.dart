@@ -3,11 +3,11 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:headwater/headwater.dart';
-import 'package:headwater_dio/headwater_dio.dart';
 import 'package:headwater_sync/headwater_sync.dart';
 
 import 'hints.dart';
 import 'messages.dart';
+import 'requests.dart';
 
 /// A server that follows the headwater sync protocol.
 ///
@@ -101,7 +101,7 @@ final class HeadwaterServer {
         'pull',
         query: {'feed': feed, 'cursor': ?cursor, 'limit': ?pageSize},
       );
-    } on _Refused catch (refused) {
+    } on Refused catch (refused) {
       if (refused.status == 410) return const PullPage.expired();
       throw refused.failure;
     }
@@ -173,7 +173,7 @@ final class HeadwaterServer {
         'push',
         body: '{"writes":[${writes.values.join(',')}]}',
       );
-    } on _Refused catch (refused) {
+    } on Refused catch (refused) {
       if (refused.status != 413) throw refused.failure;
       // Something on the way allows less than the protocol says.
       if (writes.length == 1) {
@@ -208,7 +208,8 @@ final class HeadwaterServer {
     Map<String, Object?>? query,
     String? body,
   }) async {
-    final response = await request<String>(
+    final response = await requestFrom<String>(
+      this,
       scope,
       signal,
       method,
@@ -226,84 +227,6 @@ final class HeadwaterServer {
       throw unclear;
     }
   }
-
-  /// Makes a request. Used by [ServerHints] too.
-  Future<Response<T>> request<T>(
-    DataScope scope,
-    CancelSignal signal,
-    String method,
-    String endpoint,
-    ResponseType type, {
-    Map<String, Object?>? query,
-    String? body,
-  }) async {
-    final headers = await this.headers?.call(scope);
-    signal.throwIfCancelled();
-    final cancelToken = CancelToken();
-    signal.whenCancelled.then((_) => cancelToken.cancel()).ignore();
-    try {
-      return await dio.request<T>(
-        '$path/v1/$endpoint',
-        queryParameters: query,
-        data: body,
-        cancelToken: cancelToken,
-        options: Options(
-          method: method,
-          responseType: type,
-          headers: headers,
-          contentType: body == null ? null : Headers.jsonContentType,
-          // A stream is silent for longer than an answer takes.
-          receiveTimeout: type == ResponseType.stream ? Duration.zero : null,
-          validateStatus: (_) => true,
-        ),
-      );
-    } on DioException catch (exception, stack) {
-      signal.throwIfCancelled();
-      Error.throwWithStackTrace(describeDioException(exception), stack);
-    }
-  }
-
-  /// Says what an answer without a 200 means.
-  ///
-  /// Only an answer in the form of the protocol proves that nothing was done.
-  /// Everything else is unclear, and never a reason to give up a write.
-  static Exception refusalOf(Response<Object?> response, String body) {
-    final status = response.statusCode ?? 0;
-    if (status == 401) {
-      return const AccessFailure(AccessProblem.unauthenticated);
-    }
-    final code = errorCodeOf(body);
-    final wait = int.tryParse(response.headers.value('retry-after') ?? '');
-    final failure = switch (status) {
-      403 when code != null => const AccessFailure(AccessProblem.forbidden),
-      429 => _transport(TransportProblem.rateLimited, status, wait),
-      503 when code != null => _transport(
-        TransportProblem.rateLimited,
-        status,
-        wait,
-      ),
-      _ => _transport(TransportProblem.interrupted, status, wait),
-    };
-    return code == null ? failure : _Refused(status, failure);
-  }
-
-  static TransportFailure _transport(
-    TransportProblem problem,
-    int status,
-    int? wait,
-  ) => TransportFailure(
-    problem,
-    statusCode: status,
-    retryAfter: wait == null || wait < 0 ? null : Duration(seconds: wait),
-  );
-}
-
-/// The server refused a request in the form of the protocol.
-final class _Refused implements Exception {
-  const _Refused(this.status, this.failure);
-
-  final int status;
-  final SourceFailure failure;
 }
 
 /// What a server offers.

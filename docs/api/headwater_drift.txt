@@ -1,0 +1,28 @@
+# package:headwater_drift/headwater_drift.dart
+final class DriftCacheStore implements CacheStore
+  DriftCacheStore(GeneratedDatabase database, {int maxEntries = 1000})
+  Future<StoredValue?> read(DataScope scope, QueryKey key)
+  Future<void> clear(DataScope scope)
+  Future<void> invalidate(DataScope scope, StoreSelection selection)
+  Future<void> prune(DateTime now)
+  Future<void> remove(DataScope scope, StoreSelection selection)
+  Future<void> write(DataScope scope, QueryKey key, StoredValue value)
+  GeneratedDatabase get database
+  int get maxEntries
+final class DriftRecords<T> implements RecordOwner<T>
+  DriftRecords<T>(GeneratedDatabase database, {required TableUpdateQuery updates, required Future<T?> Function(DataScope) read, required Future<void> Function(DataScope, T) save})
+  Future<DataValue<T>> read(DataScope scope)
+  Future<void> save(DataScope scope, T value)
+  GeneratedDatabase get database
+  Stream<void> changes(DataScope scope)
+  TableUpdateQuery get updates
+final class DriftSyncStore implements DurableSyncStore
+  DriftSyncStore(GeneratedDatabase database)
+  Future<R> read<R>(Future<R> Function(SyncReader) action)
+  Future<R> write<R>(Future<R> Function(SyncWriter) action)
+  GeneratedDatabase get database
+final class HeadwaterDatabase extends GeneratedDatabase
+  HeadwaterDatabase(QueryExecutor executor)
+  Iterable<TableInfo<Table, Object?>> get allTables
+  int get schemaVersion
+

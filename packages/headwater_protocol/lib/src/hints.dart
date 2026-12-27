@@ -6,6 +6,7 @@ import 'package:headwater/headwater.dart';
 import 'package:headwater_realtime/headwater_realtime.dart';
 import 'package:headwater_sync/headwater_sync.dart';
 
+import 'requests.dart';
 import 'server.dart';
 
 const _isWeb = bool.fromEnvironment('dart.library.js_interop');
@@ -77,7 +78,8 @@ final class ServerHints implements ClientExtension {
     DataFailure? failure;
     try {
       listenForSilence();
-      final response = await _server.request<ResponseBody>(
+      final response = await requestFrom<ResponseBody>(
+        _server,
         _sync.client.scope,
         connection.signal,
         'GET',
@@ -90,7 +92,7 @@ final class ServerHints implements ClientExtension {
       final body = response.data!;
       if (response.statusCode != 200) {
         final text = await utf8.decodeStream(body.stream);
-        failure = switch (HeadwaterServer.refusalOf(response, text)) {
+        failure = switch (refusalOf(response, text)) {
           final DataFailure failure => failure,
           _ when response.statusCode == 403 => const AccessFailure(
             AccessProblem.forbidden,

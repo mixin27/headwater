@@ -7,7 +7,7 @@ typedef Base = ({String collection, String id, int? revision});
 
 /// Reads and changes records in one transaction. A record that changes several
 /// times gets one new revision.
-class RecordChanges<Db> {
+base class RecordChanges<Db> {
   /// Used by `SyncServer`.
   RecordChanges(this._store, this._collections);
 
@@ -43,19 +43,6 @@ class RecordChanges<Db> {
     _changes[(collection, id)] = null;
   }
 
-  /// Used by `SyncServer`, which saves the changes after your code.
-  Future<List<StoredRecord>> save(WriteSource? source) async {
-    final changes = <RecordChange>[];
-    for (final MapEntry(key: (collection, id), :value) in _changes.entries) {
-      if (value == null &&
-          (await _store.record(collection, id))?.value == null) {
-        continue;
-      }
-      changes.add((collection: collection, id: id, value: value));
-    }
-    return changes.isEmpty ? const [] : _store.save(changes, source);
-  }
-
   void _check(String collection, String id) {
     if (!_collections.contains(collection)) {
       throw ArgumentError.value(collection, 'collection', 'No feed has it');
@@ -66,6 +53,23 @@ class RecordChanges<Db> {
   }
 }
 
+/// Saves the changes that the code of an app made.
+Future<List<StoredRecord>> saveChanges<Db>(
+  RecordChanges<Db> changes,
+  WriteSource? source,
+) async {
+  final list = <RecordChange>[];
+  for (final MapEntry(key: (collection, id), :value)
+      in changes._changes.entries) {
+    if (value == null &&
+        (await changes._store.record(collection, id))?.value == null) {
+      continue;
+    }
+    list.add((collection: collection, id: id, value: value));
+  }
+  return list.isEmpty ? const [] : changes._store.save(list, source);
+}
+
 /// A write from a device while it is applied.
 final class DeviceWrite<S extends SyncSession, Db> extends RecordChanges<Db> {
   /// Used by `SyncServer`.
@@ -74,8 +78,8 @@ final class DeviceWrite<S extends SyncSession, Db> extends RecordChanges<Db> {
     super.collections, {
     required this.session,
     required this.id,
-    required List<Base> bases,
-  }) : _bases = {for (final base in bases) (base.collection, base.id)};
+    required Set<(String collection, String id)> bases,
+  }) : _bases = bases;
 
   /// Who sent it.
   final S session;

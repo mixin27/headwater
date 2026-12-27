@@ -181,3 +181,8 @@ dart run example/shop.dart
 
 Then sell something with the
 [example of the client](https://github.com/mixin27/headwater/tree/main/packages/headwater_protocol/example).
+
+## Compatibility
+
+Platforms, versions, maturity and upgrades are described in
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).

@@ -2,3 +2,4 @@
 !extension/devtools/build/
 !extension/devtools/build/**
 *.symbols
+.last_build_id

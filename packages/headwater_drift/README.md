@@ -100,5 +100,6 @@ refuses to open them and leaves them as they are.
 
 ## Platforms
 
-Tested on the Dart VM, iOS and macOS. It has no platform code of its own, so it
-should work wherever Drift does.
+Tested on the Dart VM, iOS, Android, macOS, and in Chrome with `WasmDatabase`. It
+has no platform code of its own, so it should work wherever Drift does. See
+[Compatibility](https://github.com/mixin27/headwater/blob/main/COMPATIBILITY.md).
