@@ -39,9 +39,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # Has Dart 3.10.0.
+      # The first with Dart 3.10.0. Flutter 3.38.0 has a beta of it.
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.38.0
+          flutter-version: 3.38.1
       - run: dart pub get
       - run: dart run tool/check.dart --suite analyze --suite unit --suite consumer

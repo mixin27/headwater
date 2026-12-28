@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
@@ -278,9 +279,10 @@ void main() {
         'test/support/crash.dart',
         file.path,
       ]);
-      await process.stdout.first;
+      final id = int.parse(await process.stdout.transform(utf8.decoder).first);
       await Future<void>.delayed(const Duration(milliseconds: 37));
-      process.kill(ProcessSignal.sigkill);
+      // On Windows, `dart` can run the program in a process of its own.
+      Process.killPid(id, ProcessSignal.sigkill);
       await process.exitCode;
       final database = open();
       final check = await database.customSelect('PRAGMA integrity_check').get();

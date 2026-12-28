@@ -38,7 +38,11 @@ final class ShopServer {
         .first
         .onError((_, _) async => throw StateError(await errors));
     final server = ShopServer._(process, int.parse(line), database);
-    addTearDown(() => server._process.kill(ProcessSignal.sigkill));
+    addTearDown(() async {
+      server._process.kill(ProcessSignal.sigkill);
+      // Windows does not delete a program that still runs.
+      await server._process.exitCode;
+    });
     return server;
   }
 
@@ -275,7 +279,8 @@ void _tests() {
       });
       expect((await till.entry('s-1')).status, OutboxStatus.confirmed);
       expect((await till.entry('s-2')).failureCode, 'forbidden');
-      expect((await till.sync.status()).failure, isA<AccessFailure>());
+      // The write is refused before the next read is.
+      expect((await till.sync.syncNow()).failure, isA<AccessFailure>());
     },
   );
 

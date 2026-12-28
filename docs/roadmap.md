@@ -2,13 +2,12 @@
 
 Maintainer document. Do not link to it from public text.
 
-**Now:** M10 is built and waits for review. Nothing is published. **Next:** the
-maintainer pushes, so that CI runs for the first time, and decides on the versions. See
-[releasing](releasing.md).
+**Now:** M10 is built and waits for review. Nothing is published. **Next:** CI
+has to pass, then the maintainer decides on the versions. See [releasing](releasing.md).
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
-| M0 | Workspace, repository files, checks, CI, command-line example | `headwater_core`, `headwater` | Done locally. CI has not run |
+| M0 | Workspace, repository files, checks, CI, command-line example | `headwater_core`, `headwater` | Done locally |
 | M1 | Scope, keys, clock, cancellation, memory cache, shared requests, stale-while-revalidate | | Done locally |
 | M2 | All read modes, scheduler, deadlines, retries, polling, tags, basic mutations. Developer preview | `headwater_dio`, `headwater_testing` | Done locally |
 | M3 | Disk cache, app-owned database, widgets. Starts with a spike on adding our tables to an app's Drift database | `headwater_drift`, `headwater_flutter` | Done locally |
@@ -18,7 +17,7 @@ maintainer pushes, so that CI runs for the first time, and decides on the versio
 | M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | Done locally |
 | M8 | Protocol v1, fixtures, Node.js SDK | `headwater_protocol`, `server/node` (npm: `headwater-server`) | Done locally |
 | M9 | Dart server SDK, conformance runner | `headwater_server`, `headwater_conformance` | Done locally |
-| M10 | Platform hardening, API audit, release steps | | Done locally. CI has not run, nothing is published |
+| M10 | Platform hardening, API audit, release steps | | Done locally. The first CI run failed, nothing is published |
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
@@ -41,6 +40,11 @@ Same machine and SDKs as below. Decisions:
   crash while sending, which takes up to 45 seconds, and it expected the refreshed list
   as soon as the status showed. Only the test changed. It has passed once on Android
   since then.
+- The first CI run, 2026-12-28, failed on all three jobs. Flutter 3.38.0 has a beta of
+  Dart 3.10, which our packages refuse, so the lowest is 3.38.1 now. The rest were
+  faults of tests: one checked a failure too early, and three did not suit Windows.
+- The crash test of `headwater_sync` had used the SQLite of macOS, not that of the
+  `sqlite3` package. It uses the right one now, and passes.
 
 ## Evidence: M9, 2026-12-27
 
@@ -382,11 +386,11 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
 
 ## Open
 
-- CI has never run. It needs the GitHub repository. Windows, Linux and Dart
-  3.10.0 are therefore untested.
+- CI has not passed yet. On Linux and Windows, all but the tests named above passed.
+  Dart 3.10.0 and Chrome on CI have not run.
 - `headwater_flutter` has not run in a browser. Of the browsers, only Chrome was used.
 - No physical device has been used, only simulators and emulators.
-- Flutter 3.38.0, the lowest allowed, has not been run. Its source was checked
+- Flutter 3.38.1, the lowest allowed, has not been run. Its source was checked
   for the one newer API that the widgets needed.
 - `TickerMode.of` is deprecated. Replace it when the lowest Flutter is 3.41.
 - `flutter_test` holds `test` back for the whole workspace.

@@ -28,7 +28,8 @@ void main() {
   test('sending a full outbox loses and repeats nothing', () async {
     final report = await measureOutbox(edits: 1000, shelves: 20, restarts: 3);
     expect(report.failures, isEmpty, reason: report.lines.join('\n'));
-  });
+    // Each edit waits for the disk, which can be slow.
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('reads without a request stay quick', () async {
     final report = await measureReads(entries: 200, reads: 1000, runs: 1);

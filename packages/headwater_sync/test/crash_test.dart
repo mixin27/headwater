@@ -70,25 +70,27 @@ void main() {
       await request.response.close().catchError((_) => null);
     });
 
-    // Compiled once, so that each start is fast.
-    final program = '${directory.path}/till.dill';
+    // Compiled once, so that each start is fast. Unlike `dart compile`, this
+    // brings the SQLite of the `sqlite3` package, not that of the system.
     final compiled = await Process.run(Platform.resolvedExecutable, [
-      'compile',
-      'kernel',
+      'build',
+      'cli',
+      '--target',
       'test/support/till.dart',
-      '-o',
-      program,
+      '--output',
+      '${directory.path}/till',
     ]);
     expect(compiled.exitCode, 0, reason: '${compiled.stderr}');
 
-    Future<Process> start(int run, String mode) =>
-        Process.start(Platform.resolvedExecutable, [
-          program,
-          '${directory.path}/data.sqlite',
-          '${server.port}',
-          '$run',
-          mode,
-        ]);
+    final program =
+        '${directory.path}/till/bundle/bin/till${Platform.isWindows ? '.exe' : ''}';
+
+    Future<Process> start(int run, String mode) => Process.start(program, [
+      '${directory.path}/data.sqlite',
+      '${server.port}',
+      '$run',
+      mode,
+    ]);
 
     final receipts = <String>[];
     for (var run = 0; run < 12; run++) {
