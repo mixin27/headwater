@@ -3,7 +3,6 @@ description: >-
   Live updates for headwater. Topics that share a connection, notice missing
   events and load what they missed, with limits on waiting events.
 version: 0.1.0-dev.1
-publish_to: none
 repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_realtime
 issue_tracker: https://github.com/mixin27/headwater/issues
 topics:

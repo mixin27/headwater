@@ -3,7 +3,6 @@ description: >-
   A DevTools extension and a recorder for headwater. See why data was loaded,
   what is in memory and what waits to be sent, without private data.
 version: 0.1.0-dev.1
-publish_to: none
 repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_devtools
 issue_tracker: https://github.com/mixin27/headwater/issues
 topics:

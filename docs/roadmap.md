@@ -31,7 +31,7 @@ Same machine and SDKs as below. Decisions:
 |---|---|
 | All applicable tests | `dart run tool/check.dart`: all 46 steps pass with PostgreSQL 18.6 |
 | Browser | `dart run tool/check.dart --suite browser`: 11 packages pass in Chrome |
-| Android | The integration tests of `feed`, `market`, `offline_catalog` and `pos_register` pass on an emulator with API 35, as debug builds |
+| Android | The integration tests of `feed`, `market`, `offline_catalog` and `pos_register` pass on an emulator with API 35 and, on 2026-12-28, on a Samsung Galaxy S21 Ultra with Android 15, as debug builds |
 | API audit | `docs/api` holds the public API of each Dart package, and the `api` step fails if it changes |
 | Supported targets | `COMPATIBILITY.md` says for each package where tests ran, and where it is only expected to work |
 | Release checks | `dart run tool/release.dart`: the dry run passes for all 14 packages. Run in a clone with these changes committed |
@@ -394,7 +394,7 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
 - The crash test of `headwater_sync` runs only with Dart 3.14 or later. Before, `dart
   build cli` left out SQLite, which is a dev dependency there. In an app it is not.
 - `headwater_flutter` has not run in a browser. Of the browsers, only Chrome was used.
-- No physical device has been used, only simulators and emulators.
+- The only physical device used is one Android phone, with debug builds. No iPhone yet.
 - `TickerMode.of` is deprecated. Replace it when the lowest Flutter is 3.41.
 - `flutter_test` holds `test` back for the whole workspace.
 - Clients or isolates that share one store are not coordinated.

@@ -3,7 +3,6 @@ description: >-
   Test helpers for headwater: data sources you finish by hand, a recording
   observer, a fake clock and a shared test suite for HTTP adapters.
 version: 0.1.0-dev.1
-publish_to: none
 repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_testing
 issue_tracker: https://github.com/mixin27/headwater/issues
 topics:

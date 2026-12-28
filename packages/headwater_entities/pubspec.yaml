@@ -3,7 +3,6 @@ description: >-
   Shared records for headwater. Every list and detail screen shows the same
   version of a record, and late responses never bring back an older one.
 version: 0.1.0-dev.1
-publish_to: none
 repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_entities
 issue_tracker: https://github.com/mixin27/headwater/issues
 topics:

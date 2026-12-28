@@ -3,7 +3,6 @@ description: >-
   Offline writes for headwater. Saves changes on the device, shows them at
   once, sends each one safely when there is a connection, and handles conflicts.
 version: 0.1.0-dev.1
-publish_to: none
 repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_sync
 issue_tracker: https://github.com/mixin27/headwater/issues
 topics:

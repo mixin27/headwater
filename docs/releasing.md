@@ -12,8 +12,6 @@ For maintainers. Only a maintainer publishes, pushes and tags.
 
 ## Which version
 
-Until then the packages have `0.1.0-dev.1` and `publish_to: none`.
-
 - Publish `0.1.0-dev.1` first, and use it in a real app. pub.dev offers a
   pre-release only to people who ask for one.
 - Then `0.1.0` for the packages that `COMPATIBILITY.md` calls a preview, once CI is
@@ -29,7 +27,7 @@ Until then the packages have `0.1.0-dev.1` and `publish_to: none`.
    dependency that needs the change. Change `COMPATIBILITY.md` if needed.
 2. `dart run tool/api.dart`, and read the difference in `docs/api`. A line that went
    away or changed is a breaking change.
-3. Remove `publish_to: none` from the packages to publish.
+3. A new package has `publish_to: none`, or `private` on npm. Remove it.
 4. Build the DevTools extension:
 
    ```bash
@@ -45,8 +43,8 @@ Until then the packages have `0.1.0-dev.1` and `publish_to: none`.
    prints the order.
 8. `dart pub publish` in each package, in that order. Wait until pub.dev shows one
    before the next.
-9. In `server/node`: remove `private` from `package.json`, then `npm publish --dry-run`,
-   read the list of files, and `npm publish`. Add `--tag next` for a pre-release.
+9. In `server/node`: `npm publish --dry-run`, read the list of files, and `npm publish`.
+   Add `--tag next` to both for a pre-release.
 10. Tag each as `<package>-v<version>`, and push the tags.
 
 A published version cannot be removed. If one is bad, retract it on pub.dev within

@@ -3,7 +3,6 @@ description: >-
   Shared building blocks for headwater: scopes, structural query keys, clocks,
   cancellation, snapshots, typed failures and diagnostic events. Pure Dart.
 version: 0.1.0-dev.1
-publish_to: none
 repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_core
 issue_tracker: https://github.com/mixin27/headwater/issues
 topics:

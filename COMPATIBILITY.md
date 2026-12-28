@@ -31,7 +31,8 @@ known to prevent it, but nobody ran it.
 | `headwater_testing`, `_devtools`, `_tracelens` | Expected | Expected | Tested | Tested | Tested |
 | `headwater_server`, `_conformance` | | | Tested | Tested | |
 
-- iOS and Android were simulators and emulators, not devices.
+- Android was an emulator and one phone, a Samsung Galaxy S21 Ultra with Android 15.
+  iOS was only simulators. Both ran debug builds.
 - On Windows, `headwater_server` and `headwater_conformance` were tested without
   PostgreSQL, so the full run of the conformance checks was only on macOS and Linux.
 - The web was Chrome, compiled to JavaScript.

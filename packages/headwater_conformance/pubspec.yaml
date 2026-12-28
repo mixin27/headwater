@@ -3,7 +3,6 @@ description: >-
   Tests whether a server follows the headwater sync protocol, in whatever
   language it is written. Repeats writes, stops the server and compares answers.
 version: 0.1.0-dev.1
-publish_to: none
 repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_conformance
 issue_tracker: https://github.com/mixin27/headwater/issues
 topics:

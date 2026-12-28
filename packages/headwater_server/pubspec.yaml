@@ -3,7 +3,6 @@ description: >-
   The server side of headwater's offline writes, for shelf. Applies each write
   once, lists changes in order and saves both in PostgreSQL.
 version: 0.1.0-dev.1
-publish_to: none
 repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_server
 issue_tracker: https://github.com/mixin27/headwater/issues
 topics:

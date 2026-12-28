@@ -3,7 +3,6 @@ description: >-
   Flutter widgets for headwater. Build from cached and live data, pause work
   that is off screen, and refresh when the app returns.
 version: 0.1.0-dev.1
-publish_to: none
 repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_flutter
 issue_tracker: https://github.com/mixin27/headwater/issues
 topics:
