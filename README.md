@@ -25,6 +25,9 @@ takes care of the parts that are easy to get wrong:
 It works with any function that returns a `Future`, and with any state
 management. It needs no code generation.
 
+**[Read the documentation](https://headwater.kyawzayartun.com/)**, or
+[try the live demo](https://headwater.kyawzayartun.com/demo/) in your browser.
+
 ```dart
 final client = DataClient();
 

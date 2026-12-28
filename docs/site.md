@@ -16,8 +16,8 @@ Import the repository, and set in the project:
 `site/vercel.json` has the rest. Each push to `main` that changes something the site shows
 deploys it. `site/scripts/changed.sh` decides this.
 
-For the domain, add `headwater.<domain>` to the project, and create the CNAME record that
-Vercel shows. The site reads its address from `VERCEL_PROJECT_PRODUCTION_URL`, so deploy
+The domain is `headwater.kyawzayartun.com`. To use another, add it to the project, and create
+the CNAME record that Vercel shows. The site reads its address from `VERCEL_PROJECT_PRODUCTION_URL`, so deploy
 once more after the domain works. Then the canonical links and the sitemap use it.
 
 ## The demo

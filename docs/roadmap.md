@@ -33,8 +33,9 @@ Same machine and SDKs as below. [site.md](site.md) says how it is deployed.
 | Demo | `examples/market` built for the web and used in a Chromium browser: prices move, and it recovers from lost messages and a broken connection |
 | Published packages | `headwater`, `_dio`, `_sync` and `_drift` install from pub.dev in a new project, and a small program with `headwater` runs |
 
-- Not tested: the deployment on Vercel, and getting Flutter in a build without it. The
-  network here was too slow for that. The CI job "Documentation site" does it.
+- CI passes on `884cb00`. Its site job has no Flutter and gets it in a minute.
+- Deployed at `headwater.kyawzayartun.com`: all 32 pages in the sitemap load, an unknown
+  address gives a 404, and the demo runs without errors.
 - Not tested: other browsers.
 
 ## Evidence: M10, 2026-12-27
