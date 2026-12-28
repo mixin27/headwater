@@ -9,6 +9,7 @@ your code, your saved data and your servers.
 |---|---|---|
 | Dart | 3.10 | 3.14.4 |
 | Flutter, for `headwater_flutter` | 3.38.1 | 3.50.4 |
+| Flutter, if an app uses `headwater_tracelens` | 3.47 | 3.50.4 |
 | Dio, for `headwater_dio` and `headwater_protocol` | 5.9 | The lowest and the newest |
 | Drift, for `headwater_drift` | 2.34 | The lowest and the newest |
 | Node.js, for `headwater-server` | 22 | 24.21, and 22.14 only for loading it |

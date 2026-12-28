@@ -43,5 +43,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.38.1
+      # TraceLens needs a newer `meta` than this Flutter allows.
+      - name: Leave out headwater_tracelens
+        run: |
+          sed -i '/packages\/headwater_tracelens/d' pubspec.yaml
+          rm -r packages/headwater_tracelens
       - run: dart pub get
       - run: dart run tool/check.dart --suite analyze --suite unit --suite consumer

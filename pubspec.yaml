@@ -24,7 +24,7 @@ workspace:
   - examples/cli_quickstart
 
 dev_dependencies:
-  analyzer: '>=9.0.0 <15.0.0'
+  analyzer: '>=8.4.0 <15.0.0'
   lints: ^6.0.0
   path: ^1.9.0
   test: ^1.25.6

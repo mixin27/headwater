@@ -17,7 +17,7 @@ has to pass, then the maintainer decides on the versions. See [releasing](releas
 | M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | Done locally |
 | M8 | Protocol v1, fixtures, Node.js SDK | `headwater_protocol`, `server/node` (npm: `headwater-server`) | Done locally |
 | M9 | Dart server SDK, conformance runner | `headwater_server`, `headwater_conformance` | Done locally |
-| M10 | Platform hardening, API audit, release steps | | Done locally. The first CI run failed, nothing is published |
+| M10 | Platform hardening, API audit, release steps | | Done locally. CI fails with the lowest Flutter, nothing is published |
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
@@ -386,8 +386,10 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
 
 ## Open
 
-- CI has not passed yet. On Linux and Windows, all but the tests named above passed.
-  Dart 3.10.0 and Chrome on CI have not run.
+- CI passes on Linux and Windows, also in Chrome. The job with the lowest Flutter has
+  not passed yet. It leaves out `headwater_tracelens`, because `tracelens` 1.0.0 needs
+  `meta` 1.19 and Flutter pins an older one before 3.47. A lower limit in TraceLens
+  would end that.
 - `headwater_flutter` has not run in a browser. Of the browsers, only Chrome was used.
 - No physical device has been used, only simulators and emulators.
 - Flutter 3.38.1, the lowest allowed, has not been run. Its source was checked
