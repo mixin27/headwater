@@ -86,6 +86,68 @@ void main() {
       expect((await device.sync.status()).isDone, isTrue);
     });
 
+    test('does not count as a failure of the server', () async {
+      final device = Device(server);
+      await settleAll();
+      server.beforeSend = () => throw ShopServer.interrupted;
+      final entry = await device.sync.add(sell, const Sale('s1', 'a', 2));
+      await settleAll();
+      for (var i = 0; i < 10; i++) {
+        await device.advance(const Duration(minutes: 3));
+      }
+      expect((await device.sync.entry(entry.id))!.attempts, greaterThan(5));
+
+      // The server now fails four times, which is less than `maxAttempts`.
+      var failures = 0;
+      server.beforeSend = () {
+        if (failures == 4) return;
+        failures++;
+        throw StateError('Something nobody expected');
+      };
+      for (var i = 0; i < 5; i++) {
+        await device.advance(const Duration(minutes: 3));
+      }
+      expect(failures, 4);
+      expect(server.applied, [entry.id]);
+      expect(await device.stock('a'), 8);
+      expect((await device.sync.status()).isDone, isTrue);
+    });
+
+    test('ends as uncertain if the server fails five times', () async {
+      final device = Device(server);
+      await settleAll();
+      server.beforeSend = () => throw ShopServer.interrupted;
+      final entry = await device.sync.add(sell, const Sale('s1', 'a', 2));
+      await settleAll();
+      var failures = 0;
+      server.beforeSend = () {
+        failures++;
+        throw StateError('Something nobody expected');
+      };
+      for (var i = 0; i < 4; i++) {
+        await device.advance(const Duration(minutes: 3));
+      }
+      // The count is saved with the write.
+      await device.crash(downtime: const Duration(minutes: 3));
+      for (var i = 0; i < 4; i++) {
+        await device.advance(const Duration(minutes: 3));
+      }
+      expect(failures, 5);
+      expect(
+        (await device.sync.entry(entry.id))!.status,
+        OutboxStatus.uncertain,
+      );
+
+      // Sending it again starts from zero, so one more problem changes nothing.
+      server.beforeSend = () => throw ShopServer.interrupted;
+      await device.sync.settle(entry.id, applied: false);
+      await settleAll();
+      server.beforeSend = null;
+      await device.advance(const Duration(minutes: 3));
+      expect(server.applied, [entry.id]);
+      expect((await device.sync.status()).isDone, isTrue);
+    });
+
     test('is uncertain once the server may have forgotten it', () async {
       final device = Device(
         server,

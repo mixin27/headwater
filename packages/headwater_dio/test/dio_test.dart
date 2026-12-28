@@ -163,6 +163,25 @@ void main() {
     });
   });
 
+  test('a reset without an exception of its own counts as interrupted', () {
+    // Under load, dart:io reports some resets like this.
+    final failure = describeDioException(
+      DioException(
+        requestOptions: RequestOptions(),
+        error: const OSError('Connection reset by peer', 104),
+      ),
+    );
+    expect(
+      failure,
+      isA<TransportFailure>().having(
+        (failure) => failure.problem,
+        'problem',
+        TransportProblem.interrupted,
+      ),
+    );
+    expect(failure.canRetry, isTrue);
+  });
+
   test('timeouts other than connecting may have sent something', () {
     DioException of(DioExceptionType type) =>
         DioException(requestOptions: RequestOptions(), type: type);

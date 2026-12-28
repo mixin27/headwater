@@ -39,5 +39,6 @@ void main() {
   test('optional policies help where they should', () async {
     final report = await measurePolicies(reads: 20000, requests: 100);
     expect(report.failures, isEmpty, reason: report.lines.join('\n'));
-  });
+    // It counts requests and measures no time, so a slow computer may take long.
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

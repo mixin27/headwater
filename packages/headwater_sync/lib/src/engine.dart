@@ -374,6 +374,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
           .._maybeSent = false
           .._sentAt = null
           .._attempts = 0
+          .._failures = 0
           .._failureCode = null;
         await work.save(entry);
       });
@@ -1203,9 +1204,9 @@ final class SyncEngine implements ClientExtension, Inspectable {
     entry
       .._maybeSent = true
       .._failureCode = _codeOf(failure);
-    final isTemporary = failure is! SourceFailure || failure.canRetry;
+    if (failure is SourceFailure && !failure.canRetry) entry._failures++;
     if ((_canRepeat(entry) || _canLookUp(entry)) &&
-        (isTemporary || entry._attempts < policy.maxAttempts)) {
+        entry._failures < policy.maxAttempts) {
       entry._become(OutboxStatus.waiting, work.now);
       // The end of a scope or client is no reason to wait.
       if (failure is SourceFailure) {

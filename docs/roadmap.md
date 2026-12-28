@@ -44,6 +44,12 @@ Same machine and SDKs as below. Decisions:
   Dart 3.10, which our packages refuse, so the lowest is 3.38.1 now. The rest were
   faults of tests: one checked a failure too early, and three did not suit Windows.
   The fourth run passed.
+- Two later runs failed, each on one job. One was a real fault: after five lost
+  connections, a single unknown error ended a sale as `uncertain`, because
+  `maxAttempts` counted all attempts and `headwater_dio` did not know a reset that
+  `dart:io` reports as a bare `OSError`. Both are fixed. Under load, the crash test of
+  `servers_test.dart` with the Dart server failed 9 of 96 times before and none of 96
+  after. The other was a benchmark that took over 30 seconds.
 - The crash test of `headwater_sync` had used the SQLite of macOS, not that of the
   `sqlite3` package. It uses the right one now, and passes.
 

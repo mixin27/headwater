@@ -134,7 +134,7 @@ is never brought back without asking.
 - When a cursor is too old, everything is read again next to the old data and
   swapped at the end. Unsent writes stay.
 - A server that keeps failing with errors such as 500 gets a write five times.
-  Then it ends as `uncertain`.
+  Then it ends as `uncertain`. Lost connections do not count.
 
 ## Users
 

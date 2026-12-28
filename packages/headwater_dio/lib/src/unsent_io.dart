@@ -14,8 +14,9 @@ bool provesUnsent(DioException exception) =>
 /// Whether [exception] says that the connection broke.
 ///
 /// Dio has no type of its own for a connection that is reset or that ends in the
-/// middle of an answer.
+/// middle of an answer. `dart:io` reports some resets as an [OSError] without an
+/// exception around it.
 bool saysConnectionBroke(DioException exception) => switch (exception.error) {
-  SocketException() || HttpException() || TlsException() => true,
+  SocketException() || HttpException() || TlsException() || OSError() => true,
   _ => false,
 };

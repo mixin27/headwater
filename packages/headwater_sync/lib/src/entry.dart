@@ -96,6 +96,7 @@ final class OutboxEntry {
             RecordRef(collection, id),
       }
       .._attempts = body['attempts'] as int? ?? 0
+      .._failures = body['failures'] as int? ?? 0
       .._sentAt = switch (body['sentAt']) {
         final int micros => DateTime.fromMicrosecondsSinceEpoch(
           micros,
@@ -155,6 +156,9 @@ final class OutboxEntry {
   /// Records whose accepted data already has the effect of this write.
   Set<RecordRef> _covered = {};
   int _attempts = 0;
+
+  /// How often the server failed in a way that normally repeats.
+  int _failures = 0;
   DateTime? _sentAt;
 
   /// Whether an earlier try may have reached the server.
@@ -243,6 +247,7 @@ final class OutboxEntry {
           for (final ref in _covered) [ref.collection, ref.id],
         ],
       if (_attempts > 0) 'attempts': _attempts,
+      if (_failures > 0) 'failures': _failures,
       'sentAt': ?_sentAt?.microsecondsSinceEpoch,
       if (_maybeSent) 'maybeSent': true,
       'code': ?_failureCode,
