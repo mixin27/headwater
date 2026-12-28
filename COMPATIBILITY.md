@@ -7,8 +7,8 @@ your code, your saved data and your servers.
 
 | | Lowest | Tested with |
 |---|---|---|
-| Dart | 3.10 | 3.14.4 |
-| Flutter, for `headwater_flutter` | 3.38.1 | 3.50.4 |
+| Dart | 3.10 | The lowest and 3.14.4 |
+| Flutter, for `headwater_flutter` | 3.38.1 | The lowest and 3.50.4 |
 | Flutter, if an app uses `headwater_tracelens` | 3.47 | 3.50.4 |
 | Dio, for `headwater_dio` and `headwater_protocol` | 5.9 | The lowest and the newest |
 | Drift, for `headwater_drift` | 2.34 | The lowest and the newest |
@@ -22,16 +22,18 @@ known to prevent it, but nobody ran it.
 
 | | iOS | Android | macOS | Windows, Linux | Web |
 |---|---|---|---|---|---|
-| `headwater`, `_core`, `_entities`, `_sync` | Tested | Tested | Tested | Expected | Tested |
-| `headwater_flutter` | Tested | Tested | Tested | Expected | Expected |
-| `headwater_drift` | Tested | Tested | Tested | Expected | Tested |
-| `headwater_realtime` | Tested | Tested | Tested | Expected | Tested, except server-sent events |
-| `headwater_dio` | Expected | Expected | Tested | Expected | Tested |
-| `headwater_protocol` | Expected | Expected | Tested | Expected | Expected, without hints |
-| `headwater_testing`, `_devtools`, `_tracelens` | Expected | Expected | Tested | Expected | Tested |
-| `headwater_server`, `_conformance` | | | Tested | Expected | |
+| `headwater`, `_core`, `_entities`, `_sync` | Tested | Tested | Tested | Tested | Tested |
+| `headwater_flutter` | Tested | Tested | Tested | Tested | Expected |
+| `headwater_drift` | Tested | Tested | Tested | Tested | Tested |
+| `headwater_realtime` | Tested | Tested | Tested | Tested | Tested, except server-sent events |
+| `headwater_dio` | Expected | Expected | Tested | Tested | Tested |
+| `headwater_protocol` | Expected | Expected | Tested | Tested | Expected, without hints |
+| `headwater_testing`, `_devtools`, `_tracelens` | Expected | Expected | Tested | Tested | Tested |
+| `headwater_server`, `_conformance` | | | Tested | Tested | |
 
 - iOS and Android were simulators and emulators, not devices.
+- On Windows, `headwater_server` and `headwater_conformance` were tested without
+  PostgreSQL, so the full run of the conformance checks was only on macOS and Linux.
 - The web was Chrome, compiled to JavaScript.
 - In a browser, a page is not told why a request failed. A write that could not
   connect may therefore have arrived, and is treated like that.

@@ -2,8 +2,8 @@
 
 Maintainer document. Do not link to it from public text.
 
-**Now:** M10 is built and waits for review. Nothing is published. **Next:** CI
-has to pass, then the maintainer decides on the versions. See [releasing](releasing.md).
+**Now:** M10 is built and waits for review. Nothing is published. CI passes.
+**Next:** the maintainer decides on the versions. See [releasing](releasing.md).
 
 | ID | Adds | New packages | Status |
 |---|---|---|---|
@@ -17,7 +17,7 @@ has to pass, then the maintainer decides on the versions. See [releasing](releas
 | M7 | DevTools, TraceLens bridge, adaptive policies, profiling | `headwater_devtools`, `headwater_tracelens` | Done locally |
 | M8 | Protocol v1, fixtures, Node.js SDK | `headwater_protocol`, `server/node` (npm: `headwater-server`) | Done locally |
 | M9 | Dart server SDK, conformance runner | `headwater_server`, `headwater_conformance` | Done locally |
-| M10 | Platform hardening, API audit, release steps | | Done locally. CI fails with the lowest Flutter, nothing is published |
+| M10 | Platform hardening, API audit, release steps | | Done. CI passes, nothing is published |
 
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
@@ -43,6 +43,7 @@ Same machine and SDKs as below. Decisions:
 - The first CI run, 2026-12-28, failed on all three jobs. Flutter 3.38.0 has a beta of
   Dart 3.10, which our packages refuse, so the lowest is 3.38.1 now. The rest were
   faults of tests: one checked a failure too early, and three did not suit Windows.
+  The fourth run passed.
 - The crash test of `headwater_sync` had used the SQLite of macOS, not that of the
   `sqlite3` package. It uses the right one now, and passes.
 
@@ -386,16 +387,14 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
 
 ## Open
 
-- CI passes on Linux and Windows, also in Chrome. The job with the lowest Flutter has
-  not passed yet. It leaves out `headwater_tracelens`, because `tracelens` 1.0.0 needs
+- CI passes on Linux and Windows, also in Chrome, and with the lowest Flutter. That
+  job leaves out `headwater_tracelens`, because `tracelens` 1.0.0 needs
   `meta` 1.19 and Flutter pins an older one before 3.47. A lower limit in TraceLens
   would end that.
 - The crash test of `headwater_sync` runs only with Dart 3.14 or later. Before, `dart
   build cli` left out SQLite, which is a dev dependency there. In an app it is not.
 - `headwater_flutter` has not run in a browser. Of the browsers, only Chrome was used.
 - No physical device has been used, only simulators and emulators.
-- Flutter 3.38.1, the lowest allowed, has not been run. Its source was checked
-  for the one newer API that the widgets needed.
 - `TickerMode.of` is deprecated. Replace it when the lowest Flutter is 3.41.
 - `flutter_test` holds `test` back for the whole workspace.
 - Clients or isolates that share one store are not coordinated.
