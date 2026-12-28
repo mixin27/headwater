@@ -8,6 +8,10 @@ updates:
     directory: /server/node
     schedule:
       interval: monthly
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: monthly
   - package-ecosystem: pub
     directory: /
     schedule:

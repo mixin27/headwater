@@ -1,0 +1,29 @@
+---
+title: Live demo
+description: 500 stocks with live prices in your browser. Lose messages, break the connection, and watch it recover.
+---
+
+import Demo from '../../components/Demo.astro';
+
+500 made-up stocks whose prices change hundreds of times a second. The server is
+simulated inside the app, so nothing is sent anywhere.
+
+<Demo />
+
+## Things to try
+
+1. Set **Lost messages** to 0.1%. The status changes to "Loading what is missing" for a
+   moment, and then every price is right again. With 1%, something is missing almost all
+   the time.
+2. Tap **Break connection**. The old prices stay, marked as out of date, until the app is
+   connected and has loaded what it missed.
+3. Turn off **Server answers** and lose messages. After a few attempts the status says
+   that prices may be wrong. Newer prices still show.
+4. Set the trades to 0 and compare **Volume** with the server's. It adds up every trade, so
+   one trade that is lost or counted twice would make it wrong.
+
+## How it works
+
+[Live updates](/guides/live/) explains it. The code is in
+[examples/market](https://github.com/mixin27/headwater/tree/main/examples/market), and
+runs on phones and computers too.

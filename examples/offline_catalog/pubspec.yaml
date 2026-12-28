@@ -27,7 +27,7 @@ dev_dependencies:
     sdk: flutter
   lints: ^6.0.0
 
-# The headwater packages are not on pub.dev, so use the ones in this repository.
+# Use the headwater packages of this repository, not those on pub.dev.
 dependency_overrides:
   headwater:
     path: ../../packages/headwater

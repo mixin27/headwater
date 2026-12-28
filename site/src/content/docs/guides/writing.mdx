@@ -1,0 +1,50 @@
+---
+title: Writing and failures
+description: Send a change, show it at once, and handle every way it can end.
+---
+
+import Snippet from '../../../components/Snippet.astro';
+
+## Send a change
+
+<Snippet file="writing.dart" region="mutation" />
+
+A write ends in one of four ways:
+
+<Snippet file="writing.dart" region="outcome" />
+
+**Uncertain** is the one that most code forgets. The request was sent, but no clear
+answer came back. The sale may be saved or not. headwater does not send it again,
+because that could sell twice.
+
+If your server stores the operation ID with the change and ignores repeats, set
+`safeToRepeat: true`. Then it is tried again.
+
+## Show a change at once
+
+<Snippet file="writing.dart" region="instant" />
+
+If the server refuses, only this change is taken back. Changes made after it stay.
+
+Set a value in `edits`, do not add to it. An edit can run again on newer data.
+
+## Say what went wrong
+
+headwater retries only what can work the second time. Throw one of its failures, so
+that it knows:
+
+<Snippet file="writing.dart" region="failures" />
+
+| Failure | Retried |
+|---|---|
+| `TransportFailure` | Yes, if the problem can pass |
+| `AccessFailure` | After signing in again |
+| `RejectedFailure`, `DataFormatFailure` | No |
+
+[headwater_dio](/packages/headwater_dio/) does this for you.
+[All failures](/packages/headwater/#failures) are on the package page.
+
+## Without a connection
+
+These writes are in memory only. If the app stops, the ones that were not sent are
+lost. To keep them, see [Selling offline](/guides/offline/).

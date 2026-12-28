@@ -1,0 +1,85 @@
+---
+title: Running a server
+description: Receive offline writes with Dart or Node.js, each of them once.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import Snippet from '../../../components/Snippet.astro';
+
+There are two ready-made servers, for Dart and for Node.js. Both do the same, use the
+same tables in PostgreSQL, and can even run side by side. You say what devices may do.
+
+<Tabs syncKey="server">
+<TabItem label="Dart">
+
+```bash
+dart pub add headwater_server postgres shelf
+```
+
+</TabItem>
+<TabItem label="Node.js">
+
+```bash
+npm install headwater-server@next pg
+```
+
+</TabItem>
+</Tabs>
+
+## An operation
+
+This is the other half of `sell` in the app. The names must be the same.
+
+<Tabs syncKey="server">
+<TabItem label="Dart">
+<Snippet file="server.dart" region="sell" />
+</TabItem>
+<TabItem label="Node.js">
+<Snippet file="shop.ts" region="sell" />
+</TabItem>
+</Tabs>
+
+`refuse` undoes the write, and the device shows the code. Any other error undoes it too,
+but the device tries again later.
+
+## The server
+
+<Tabs syncKey="server">
+<TabItem label="Dart">
+<Snippet file="server.dart" region="server" />
+</TabItem>
+<TabItem label="Node.js">
+<Snippet file="shop.ts" region="server" />
+<Snippet file="shop.ts" region="listen" />
+
+This one keeps its data in memory, to try it. Use a
+[`PostgresStore`](/packages/headwater-server/) in production, and check a real token.
+</TabItem>
+</Tabs>
+
+`authenticate` decides whose data a request may touch, so take its answer only from
+checked credentials. `partition` is that data, such as one shop, and `principal` is the
+user.
+
+## Changes from elsewhere
+
+If your admin panel changes a price, do it through `sync.change`. Devices do not hear of
+what you write to your tables in another way. See [your own
+tables](/packages/headwater_server/#your-own-tables).
+
+## Before production
+
+- Use HTTPS.
+- Call `sync.prune()` once a day.
+- Allow long responses for `/sync/v1/subscribe` in your proxy.
+- After you restore a backup, call `store.resetAfterRestore()` before devices connect.
+
+The package pages explain each:
+[Dart](/packages/headwater_server/#running-it),
+[Node.js](/packages/headwater-server/#running-it).
+
+## In another language
+
+The [protocol](/reference/protocol/) is open and small. [Writing a server in another
+language](/reference/implementing/) shows an order that works, and a command that tests
+your server.

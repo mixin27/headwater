@@ -6,6 +6,7 @@ import { MemoryStore } from '../src/memory.ts';
 // A small shop that keeps its data in memory. In an app, import from
 // 'headwater-server', use a PostgresStore, and check a real token.
 
+// #region sell
 const sell: Operation<Session, undefined, { product: string; count: number }> = {
   parse({ product, count }) {
     if (typeof product !== 'string' || !Number.isInteger(count) || (count as number) < 1) {
@@ -21,7 +22,9 @@ const sell: Operation<Session, undefined, { product: string; count: number }> = 
     write.put('products', product, { ...value, stock });
   },
 };
+// #endregion
 
+// #region server
 const sync = new SyncServer<Session, undefined>({
   store: new MemoryStore(),
   authenticate(request) {
@@ -35,12 +38,15 @@ const sync = new SyncServer<Session, undefined>({
     'products.edit': recordEdits({ collection: 'products', fields: ['name', 'stock'] }),
   },
 });
+// #endregion
 
 await sync.change('shop 1', (changes) => {
   changes.put('products', '1', { id: '1', name: 'Tea', stock: 10 });
   changes.put('products', '2', { id: '2', name: 'Cake', stock: 4 });
 });
 
+// #region listen
 createServer(nodeHandler(sync)).listen(8080, '127.0.0.1', () => {
   console.log('The shop is open at http://localhost:8080/sync');
 });
+// #endregion

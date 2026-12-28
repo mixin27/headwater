@@ -1,0 +1,39 @@
+---
+title: Signing in and out
+description: Keep the data of each user apart, and renew a session once.
+---
+
+import Snippet from '../../../components/Snippet.astro';
+
+Tell the client whose data it holds. A scope names the shop, the user, or both:
+
+<Snippet file="users.dart" region="client" />
+
+If the server answers that nobody is signed in, throw an `AccessFailure`.
+[headwater_dio](/packages/headwater_dio/) does it for a `401`. Then
+`onUnauthenticated` runs once, and the requests that were refused go again.
+
+## Change the user
+
+<Snippet file="users.dart" region="change" />
+
+This takes effect at once:
+
+- Screens lose the old user's data, and late responses for that user are ignored.
+- Values of the old user are removed from memory and disk. Await `changeScope` to be sure
+  that the disk is done. Pass `purge: false` to keep them.
+- A write that was not sent is rejected. One on its way becomes uncertain.
+
+Load data with the credentials of `context.scope`, not of whoever is signed in now.
+
+Your [own tables](/guides/disk/#use-your-own-tables) are never touched. Delete their rows
+yourself.
+
+## With offline writes
+
+Writes in [headwater_sync](/packages/headwater_sync/) belong to the user who made them.
+They wait until that user returns, and are never sent as someone else.
+
+Before you remove a user from a device for good, make sure that nothing waits:
+
+<Snippet file="users.dart" region="clear" />

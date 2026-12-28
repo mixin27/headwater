@@ -23,7 +23,9 @@ void main() {
     write('packages/a/lib/a.dart', '/// Covers T04.\nclass A {}');
     write('packages/a/example/a.dart', '// planned');
     write('examples/b/bin/b.dart', '// see docs/adr/0001');
-    expect(checkPublicText(root), hasLength(6));
+    write('site/src/content/docs/a.mdx', 'Not implemented');
+    write('protocol/v1/GUIDE.md', 'TODO');
+    expect(checkPublicText(root), hasLength(8));
   });
 
   test('ignores planning docs and ordinary text', () {

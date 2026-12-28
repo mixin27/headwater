@@ -1,0 +1,32 @@
+name: headwater_snippets
+description: The code that the guides of the documentation site show. Not published.
+publish_to: none
+
+resolution: workspace
+
+environment:
+  sdk: ^3.10.0
+  flutter: ">=3.38.1"
+
+dependencies:
+  dio: ^5.9.0
+  drift: ^2.34.0
+  flutter:
+    sdk: flutter
+  headwater: ^0.1.0-dev.1
+  headwater_devtools: ^0.1.0-dev.1
+  headwater_dio: ^0.1.0-dev.1
+  headwater_drift: ^0.1.0-dev.1
+  headwater_entities: ^0.1.0-dev.1
+  headwater_flutter: ^0.1.0-dev.1
+  headwater_protocol: ^0.1.0-dev.1
+  headwater_server: ^0.1.0-dev.1
+  headwater_sync: ^0.1.0-dev.1
+  postgres: ^3.8.0
+  shelf: ^1.4.1
+  web_socket_channel: ^3.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  headwater_testing: ^0.1.0-dev.1

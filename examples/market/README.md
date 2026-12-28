@@ -12,14 +12,15 @@ flutter run
 Things to try:
 
 1. Scroll while prices change. A row rebuilds only when its own price does.
-2. Set **Lost messages** to 1%. The status changes to "Loading what is missing"
-   for a moment, and then every price is right again.
+2. Set **Lost messages** to 0.1%. The status changes to "Loading what is missing"
+   for a moment, and then every price is right again. With 1%, something is
+   missing almost all the time.
 3. Tap **Break connection**. The old prices stay, marked as out of date, until
    the app is connected and has loaded what it missed.
 4. Turn off **Server answers** and lose messages. After a few attempts the status
    says that prices may be wrong. Newer prices still show.
-5. Compare the total volume with the server's. It adds up every trade, so one
-   trade that is lost or counted twice would make it wrong.
+5. Set the trades to 0 and compare the total volume with the server's. It adds up
+   every trade, so one trade that is lost or counted twice would make it wrong.
 
 | File | Shows |
 |---|---|

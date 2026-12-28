@@ -26,8 +26,8 @@ List<String> findPlanningText(String text) => [
     for (final match in pattern.allMatches(text)) match.group(0)!,
 ];
 
-/// Checks READMEs, changelogs, package descriptions, and the comments and text
-/// of library and example code.
+/// Checks READMEs, changelogs, package descriptions, the pages of the site, and
+/// the comments and text of library and example code.
 List<String> checkPublicText(Directory root) {
   final problems = <String>[];
   void check(String path, String text) {
@@ -40,7 +40,9 @@ List<String> checkPublicText(Directory root) {
     final parts = p.split(p.relative(file.path, from: root.path));
     final name = parts.last;
     if (parts.first == 'docs') continue;
-    if (RegExp(r'^(README|CHANGELOG|COMPATIBILITY).*\.md$').hasMatch(name)) {
+    if (RegExp(r'^(README|CHANGELOG|COMPATIBILITY).*\.md$').hasMatch(name) ||
+        {'site', 'protocol'}.contains(parts.first) &&
+            RegExp(r'\.mdx?$').hasMatch(name)) {
       check(file.path, file.readAsStringSync());
     } else if (name == 'package.json') {
       final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;

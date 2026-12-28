@@ -1,0 +1,41 @@
+---
+title: Finding problems with DevTools
+description: See why data was loaded, how old it is, and what waits to be sent.
+---
+
+import Snippet from '../../../components/Snippet.astro';
+
+```bash
+flutter pub add headwater_devtools
+```
+
+<Snippet file="devtools.dart" region="connect" />
+
+Run your app, open DevTools and choose **headwater_devtools**.
+
+## Which tab answers what
+
+| I see | Look at |
+|---|---|
+| A request that I did not expect | **Requests**: why it was needed, and by what |
+| The same request again and again | **Queries**: is the key different each time, or `staleTime` short? |
+| Old data on screen | **Queries**: how old it is, and where it came from |
+| Live data that stops | **Live**: missing messages, and loads that failed |
+| A sale that does not arrive | **Sync**: what waits, and what needs a decision |
+
+A common cause of too many requests is a key with something that always changes, such as
+`DateTime.now()`.
+
+## From someone else's device
+
+Record while the app runs, and add the report to a bug report:
+
+<Snippet file="devtools.dart" region="report" />
+
+This also works in release builds. A report holds no keys, values, users or error text.
+It does hold your labels, so do not build a label from user data.
+
+## In TraceLens
+
+[headwater_tracelens](/packages/headwater_tracelens/) shows reads and writes next to the
+other work of your app.

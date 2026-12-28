@@ -1,0 +1,52 @@
+---
+title: Saving on disk
+description: Show data right after a restart, with or without a connection.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Snippet from '../../../components/Snippet.astro';
+
+[headwater_drift](/packages/headwater_drift/) saves data with
+[Drift](https://pub.dev/packages/drift). There are two ways, and one app can use both.
+
+## Keep copies
+
+This is the quick way. Give the client a store, and the query a codec:
+
+<Snippet file="disk.dart" region="store" />
+
+After a restart the saved value shows at once, and a new one loads. `database` can be
+your app's own. The store adds its own tables and leaves yours alone.
+
+If you change the format, raise `version` in the codec. Old values are then loaded
+again.
+
+## Use your own tables
+
+If your app also edits or joins the data, keep it in tables that you control:
+
+<Snippet file="disk.dart" region="owner" />
+
+What is loaded is saved first and then read back, so the screen always shows what is in
+the table. Changes that your app makes there show too, without a request.
+
+## Close in the right order
+
+<Snippet file="disk.dart" region="close" />
+
+If you use widgets, pass the client with `DataClientScope.value`, because
+`DataClientScope(create: ...)` would close it for you.
+
+<Aside type="caution">
+Data on disk is not encrypted. Use an encrypted database if you need that.
+</Aside>
+
+## In a browser
+
+Drift needs two more files there. [Drift explains
+it](https://drift.simonbinder.eu/platforms/web/).
+
+## Not for unsent writes
+
+A cache may be deleted at any time. Writes that wait for a connection may not. They have
+a store of their own, see [Selling offline](/guides/offline/).

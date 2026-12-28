@@ -1,0 +1,88 @@
+---
+title: Selling offline
+description: Accept writes without a connection, and send each one once.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Snippet from '../../../components/Snippet.astro';
+
+A shop has to sell when the internet is down. The sale must survive a crash, reach the
+server later, and never count twice. This guide builds that.
+
+You need three packages in the app:
+
+```bash
+flutter pub add headwater_sync headwater_drift headwater_protocol dio drift drift_flutter
+```
+
+## 1. Say what happened, not the result
+
+Two tills each sell one of 10. If both save "the stock is 9", one sale is gone. So an
+operation says "sell 1", and the server works out the stock:
+
+<Snippet file="offline.dart" region="model" />
+
+`changes` is the preview on the device. It can run again when newer data arrives, so it
+must depend only on the sale and the record.
+
+## 2. Create the engine
+
+<Snippet file="offline.dart" region="engine" />
+
+`headwater_protocol` talks to a [ready-made server](/guides/server/). If you have your
+own API, give your functions to a `SyncBackend`
+[instead](/packages/headwater_sync/#what-your-server-has-to-do).
+
+## 3. Sell
+
+<Snippet file="offline.dart" region="use" />
+
+`add` completes when the sale is on disk. Hand out the receipt after that, not before.
+It is sent when there is a connection, also after the app was killed.
+
+## 4. Show it
+
+<Snippet file="offline.dart" region="watch" />
+
+The stock already includes the sales that wait.
+
+## 5. Let people decide
+
+Some writes need a person:
+
+<Snippet file="offline.dart" region="outbox" />
+
+Do not decide like this in code. Show these entries on a screen, and let someone choose.
+
+| Status | What happened |
+|---|---|
+| `rejected` | The server refused it, for example because the product is sold out |
+| `conflict` | Someone else changed the record first |
+| `uncertain` | It may have arrived. With a server that remembers writes, this is rare |
+
+## Forms
+
+For a form, send just the fields that changed. If two people edit different fields, both
+are kept:
+
+<Snippet file="offline.dart" region="edits" />
+
+Add `productEdits.operation` to the `operations` of the engine, and
+[`recordEdits`](/packages/headwater_server/#operations) to the server.
+
+## Hear of changes at once
+
+The engine asks for changes every five minutes. To hear of them right away:
+
+<Snippet file="offline.dart" region="hints" />
+
+<Aside type="danger" title="Never delete this database">
+It holds sales that exist nowhere else. Do not clear it to free space, and look at
+[unfinished writes](/guides/users/#with-offline-writes) before you remove a user.
+</Aside>
+
+## See it work
+
+The [pos_register](https://github.com/mixin27/headwater/tree/main/examples/pos_register)
+example has two tills. You can cut the power, lose answers, and see that the stock is
+right in the end.

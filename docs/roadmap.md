@@ -22,6 +22,21 @@ Maintainer document. Do not link to it from public text.
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
 
+## Evidence: documentation site, 2026-12-28
+
+Same machine and SDKs as below. [site.md](site.md) says how it is deployed.
+
+| Requirement | Evidence |
+|---|---|
+| Pages and links | `dart run tool/check.dart --suite site`: 33 pages, no broken link. Two links broken on purpose were found |
+| Code in the guides | `site/snippets` is analyzed, and its tests pass. Node.js code comes from `server/node/example`, which is type-checked |
+| Demo | `examples/market` built for the web and used in a Chromium browser: prices move, and it recovers from lost messages and a broken connection |
+| Published packages | `headwater`, `_dio`, `_sync` and `_drift` install from pub.dev in a new project, and a small program with `headwater` runs |
+
+- Not tested: the deployment on Vercel, and getting Flutter in a build without it. The
+  network here was too slow for that. The CI job "Documentation site" does it.
+- Not tested: other browsers.
+
 ## Evidence: M10, 2026-12-27
 
 Same machine and SDKs as below. Decisions:

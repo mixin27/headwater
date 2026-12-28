@@ -1,0 +1,39 @@
+---
+title: Testing
+description: Test caching, failures and offline writes without a network or real time.
+---
+
+import Snippet from '../../../components/Snippet.astro';
+
+```bash
+dart pub add dev:headwater_testing
+```
+
+## Decide when a request ends
+
+A `FakeSource` keeps each call open until you answer it. A `FakeClock` moves only when
+you say so. So a test never waits, and gives the same result each time:
+
+<Snippet file="guides_test.dart" region="stale" />
+
+## Make it fail
+
+<Snippet file="guides_test.dart" region="failure" />
+
+## Work offline
+
+`MemorySyncStore` holds unsent writes. Use the same store with a second engine to test a
+restart.
+
+<Snippet file="guides_test.dart" region="offline" />
+
+## In widget tests
+
+Give your widgets a client whose queries use a `FakeSource`, and call `tester.pump()`
+after each answer. `QueryBuilder` also takes a `client`, so you need no
+`DataClientScope`.
+
+## More
+
+[headwater_testing](/packages/headwater_testing/) also has a source for live topics, a
+store that can fail, and test suites for your own adapters.

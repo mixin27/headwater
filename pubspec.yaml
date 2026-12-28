@@ -22,6 +22,7 @@ workspace:
   - packages/headwater_tracelens
   - benchmarks
   - examples/cli_quickstart
+  - site/snippets
 
 dev_dependencies:
   analyzer: '>=8.4.0 <15.0.0'

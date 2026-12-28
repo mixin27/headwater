@@ -20,8 +20,8 @@ flutter pub get
 dart run tool/check.dart
 ```
 
-This runs the checks that CI runs on the current SDK, except those in Chrome. If you
-have Chrome, add them with `--suite browser`. Use `--suite <name>` for one
+This runs the checks that CI runs on the current SDK, except those in Chrome and
+the documentation site. If you have Chrome, add the first with `--suite browser`. Use `--suite <name>` for one
 of them, and `--help` for the list. The `web` and `protocol` suites need Node.js
 22.18 or later.
 
@@ -58,6 +58,12 @@ the servers from outside, as it does with a server in any language.
   `dart run tool/fixtures.dart`, which copies them into `headwater_conformance`.
 - Both servers use the same tables. Change them together, also the way they compute
   a digest or a cursor.
+
+## The documentation site
+
+`site` holds the guides. Its package pages are copies of the READMEs, so change the
+READMEs. [site/README.md](site/README.md) says how to run it. Check a change with
+`dart run tool/check.dart --suite site`, which needs Node.js 22.23 or later.
 
 ## The DevTools extension
 

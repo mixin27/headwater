@@ -43,6 +43,7 @@ final suites = <String, Map<String, Step>>{
       'tool',
       'benchmarks',
       'examples/cli_quickstart',
+      'site/snippets',
     ]),
   },
   'boundaries': {'boundaries': () async => list(checkBoundaries(root))},
@@ -55,6 +56,8 @@ final suites = <String, Map<String, Step>>{
       'unit ${p.basename(dir)}': () =>
           usesFlutter(dir) ? run(['test'], dir, flutter) : run(['test'], dir),
     'unit tool': () => run(['test', 'tool/test']),
+    'unit site/snippets': () =>
+        run(['test'], p.join(_site, 'snippets'), flutter),
   },
   'web': {
     for (final dir in webDirectories())
@@ -99,10 +102,15 @@ final suites = <String, Map<String, Step>>{
     }, const []),
     'protocol package': serverPackage,
   },
+  // Installs a few hundred npm packages, so it only runs if you ask for it.
+  'site': {'site': checkSite},
   'apps': {
     for (final app in apps) 'app ${p.basename(app)}': () => checkApp(app),
   },
 };
+
+/// Suites that need more than the SDKs, so they are not in the default.
+const onRequest = {'browser', 'site'};
 
 Future<void> main(List<String> arguments) async {
   final chosen = <String>[];
@@ -113,7 +121,8 @@ Future<void> main(List<String> arguments) async {
       final help = arguments[i] == '--help';
       (help ? stdout : stderr).writeln(
         'Usage: dart run tool/check.dart [--suite <name>]...\n'
-        'Suites: ${suites.keys.join(', ')}. The default is all but browser.',
+        'Suites: ${suites.keys.join(', ')}. The default is all but '
+        '${onRequest.join(' and ')}.',
       );
       exit(help ? 0 : 64);
     }
@@ -127,7 +136,7 @@ Future<void> main(List<String> arguments) async {
   final waiting = [
     for (final name
         in chosen.isEmpty
-            ? suites.keys.where((name) => name != 'browser')
+            ? suites.keys.where((name) => !onRequest.contains(name))
             : chosen)
       ...suites[name]!.entries,
   ];
@@ -174,17 +183,30 @@ Future<String?> checkApp(String app) async {
 }
 
 final _server = p.join(root.path, 'server', 'node');
+final _site = p.join(root.path, 'site');
+
+/// Builds the documentation site, without the demo, and checks its links.
+Future<String?> checkSite() async =>
+    await installNpm(_site) ??
+    await run(['test'], _site, 'npm') ??
+    await run(['run', 'build'], _site, 'npm') ??
+    await run(['run', 'links'], _site, 'npm');
 
 /// Installs what the server needs for its tests, once.
-final Future<String?> _npmReady = () async {
-  final lock = File(p.join(_server, 'package-lock.json'));
-  final installed = File(p.join(_server, 'node_modules', '.package-lock.json'));
+final Future<String?> _npmReady = installNpm(_server);
+
+/// Installs the npm packages of [directory], unless they are there.
+Future<String?> installNpm(String directory) async {
+  final lock = File(p.join(directory, 'package-lock.json'));
+  final installed = File(
+    p.join(directory, 'node_modules', '.package-lock.json'),
+  );
   if (installed.existsSync() &&
       !lock.lastModifiedSync().isAfter(installed.lastModifiedSync())) {
     return null;
   }
-  return run(['ci', '--ignore-scripts'], _server, 'npm');
-}();
+  return run(['ci', '--ignore-scripts'], directory, 'npm');
+}
 
 Future<String?> npm(List<String> arguments) async =>
     await _npmReady ?? await run(arguments, _server, 'npm');

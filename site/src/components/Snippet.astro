@@ -1,0 +1,39 @@
+---
+// Shows a region of a file in `snippets`, or of the example of the Node.js server.
+import { Code } from '@astrojs/starlight/components';
+
+interface Props {
+	file: string;
+	region: string;
+	title?: string;
+}
+
+const sources: Record<string, string> = {
+	...import.meta.glob<string>(['../../snippets/lib/*.dart', '../../snippets/test/*.dart'], {
+		query: '?raw',
+		import: 'default',
+		eager: true,
+	}),
+	...import.meta.glob<string>('../../../server/node/example/*.ts', {
+		query: '?raw',
+		import: 'default',
+		eager: true,
+	}),
+};
+
+const { file, region, title } = Astro.props;
+const source = Object.entries(sources).find(([path]) => path.endsWith(`/${file}`))?.[1];
+if (source === undefined) throw new Error(`There is no snippet file ${file}.`);
+
+const lines = source.split(/\r?\n/);
+const start = lines.findIndex((line) => line.trim() === `// #region ${region}`);
+const end = lines.findIndex((line, i) => i > start && line.trim() === '// #endregion');
+if (start < 0 || end < 0) throw new Error(`${file} has no region ${region}.`);
+
+const chosen = lines.slice(start + 1, end);
+const indents = chosen.filter((line) => line.trim()).map((line) => line.search(/\S/));
+const indent = Math.min(...indents);
+const code = chosen.map((line) => line.slice(indent)).join('\n').trim();
+---
+
+<Code {code} lang={file.endsWith('.ts') ? 'ts' : 'dart'} {title} />

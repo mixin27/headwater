@@ -1,0 +1,65 @@
+---
+title: Getting started
+description: Install headwater, load data once, and show it in a widget.
+---
+
+import { Tabs, TabItem, Steps, LinkCard, CardGrid } from '@astrojs/starlight/components';
+import Snippet from '../../components/Snippet.astro';
+
+You need Dart 3.10 or later, and for widgets Flutter 3.38.1 or later.
+
+:::note
+Every package is a preview, and its API can still change.
+:::
+
+## In a Flutter app
+
+<Steps>
+
+1. Add the package:
+
+   ```bash
+   flutter pub add headwater_flutter
+   ```
+
+2. Replace `lib/main.dart` with this:
+
+   <Snippet file="first_app.dart" region="app" title="lib/main.dart" />
+
+3. Run it. The app says "Loading" for a second, and then shows the products.
+
+</Steps>
+
+A `DataQuery` says what to load, and its `key` names it. `QueryBuilder` starts
+the request and builds again when something changes. If you use the same query in
+a second widget, both share one request and one value.
+
+`DataClientScope` holds the client for the widgets below it, and closes it.
+
+## In a Dart program
+
+Without Flutter, use `headwater`:
+
+```bash
+dart pub add headwater
+```
+
+<Snippet file="first_program.dart" region="program" />
+
+## Three things to know
+
+- **The key decides what is shared.** Put everything in it that changes the
+  result, such as a category, a search text or a page.
+- **Old data shows first.** A value is fresh for 30 seconds. After that it still
+  shows at once, while a new one loads. [Reading and caching](/guides/reading/)
+  explains how to change this.
+- **Use one client.** Each client has its own cache.
+
+## Next
+
+<CardGrid>
+	<LinkCard title="Reading and caching" href="/guides/reading/" />
+	<LinkCard title="Writing and failures" href="/guides/writing/" />
+	<LinkCard title="Which packages do I need?" href="/choosing-packages/" />
+	<LinkCard title="Live demo" href="/demo/" />
+</CardGrid>

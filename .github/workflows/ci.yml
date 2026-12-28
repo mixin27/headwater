@@ -34,6 +34,22 @@ jobs:
       - run: dart run tool/check.dart
       - run: dart run tool/check.dart --suite browser
 
+  # Has no Flutter, like Vercel, so this also proves that the demo can get it.
+  site:
+    name: Documentation site
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run deploy:build
+
   minimum-sdk:
     name: Minimum SDK
     runs-on: ubuntu-latest

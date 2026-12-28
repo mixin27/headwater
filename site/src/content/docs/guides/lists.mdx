@@ -1,0 +1,40 @@
+---
+title: Long lists and shared records
+description: Load a list page by page, and keep one version of each record.
+---
+
+import Snippet from '../../../components/Snippet.astro';
+
+## A list in pages
+
+Say how to load a page. `cursor` is null for the first one:
+
+<Snippet file="lists.dart" region="query" />
+
+`PagedBuilder` opens the list, and `PagedListView` loads more near its ends:
+
+<Snippet file="lists.dart" region="widget" />
+
+- At most 10 pages stay in memory. Change this with `maxPages`, but let them fill at
+  least four screens.
+- An item that is on two pages shows once.
+- Rows on screen do not move when pages before them load or go.
+
+If loading a page fails, the rest stays. Use `edgeBuilder` to
+[show a button](/packages/headwater_flutter/#long-lists) there.
+
+## Shared records
+
+A product can be in a list, in search results and on its own page. Each query keeps a
+copy, so a new name shows in one place and not in the others.
+
+With [headwater_entities](/packages/headwater_entities/) they share one record:
+
+<Snippet file="lists.dart" region="entities" />
+
+Now change it everywhere at once:
+
+<Snippet file="lists.dart" region="rename" />
+
+`revision` decides which version wins when responses arrive in the wrong order. Use a
+number from your server, never the time of the device.

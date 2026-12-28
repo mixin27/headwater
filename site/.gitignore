@@ -1,0 +1,9 @@
+.astro/
+
+# Copied by scripts/sync.mjs
+src/content/docs/packages/
+src/content/docs/reference/
+
+# Built by scripts/demo.sh
+public/demo/
+.flutter/

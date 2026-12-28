@@ -1,0 +1,65 @@
+---
+title: Reading and caching
+description: How a value is loaded, shared, kept and refreshed.
+---
+
+import Snippet from '../../../components/Snippet.astro';
+
+## Describe what to load
+
+<Snippet file="reading.dart" region="query" />
+
+The key holds everything that changes the result. Queries with equal keys are the
+same query, wherever you create them.
+
+Then load it once, or follow it:
+
+<Snippet file="reading.dart" region="read" />
+
+In widgets, use `QueryBuilder`. It follows the query for you.
+
+## What a snapshot says
+
+| Property | Meaning |
+|---|---|
+| `isLoading` | There is no value yet, and one is being loaded |
+| `valueOrNull` | The value, also while it is old or a refresh failed |
+| `isStale` | The value is older than `staleTime` |
+| `isRefreshing` | A newer value is on its way |
+| `failure` | Why the last attempt failed |
+
+Show the value if there is one, even next to a failure. A list that is a minute old
+helps more than an error.
+
+## How long a value is good
+
+<Snippet file="reading.dart" region="policy" />
+
+While a value is fresh, nothing is requested. After `staleTime`, it still shows at
+once while a new one loads. After `maxAge`, it is not shown.
+
+If that does not fit, choose another
+[read mode](/packages/headwater/#read-modes), such as `networkFirst`.
+
+## Load again
+
+<Snippet file="reading.dart" region="current" />
+
+When the connection returns, call `client.revalidate()`. In Flutter, data on
+screen also reloads when the app comes back, if it is old.
+
+## Over HTTP
+
+With [headwater_dio](/packages/headwater_dio/), requests stop when nobody needs
+them, a `304` answer keeps the cached value, and each error becomes the right
+failure:
+
+<Snippet file="reading.dart" region="dio" />
+
+Any other client works too. Return a `Future`, and
+[throw a failure](/guides/writing/#say-what-went-wrong) that says what happened.
+
+## More
+
+- [Loading many items at once](/packages/headwater/#loading-many-items-at-once)
+- [Limits](/packages/headwater/#limits) on how many requests run together

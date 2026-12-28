@@ -1,0 +1,60 @@
+---
+title: headwater
+description: A data client for Dart and Flutter that caches, refreshes, updates live and works offline.
+template: splash
+head:
+  - tag: title
+    content: headwater, a data client for Dart and Flutter
+hero:
+  tagline: A data client for Dart and Flutter. It sits between your app and your API, and takes care of the parts that are easy to get wrong.
+  actions:
+    - text: Get started
+      link: /getting-started/
+      icon: right-arrow
+    - text: Try the live demo
+      link: /demo/
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Snippet from '../../components/Snippet.astro';
+
+<Snippet file="home.dart" region="home" />
+
+<CardGrid>
+	<Card title="Fast screens" icon="rocket">
+		Cached data shows at once while a refresh runs. Reads of the same data share
+		one request.
+	</Card>
+	<Card title="Failures keep your data" icon="warning">
+		A failed refresh does not blank the screen. Temporary problems are tried again.
+	</Card>
+	<Card title="Live updates" icon="signal">
+		Changes from a server show as they happen. A lost message is noticed, and what
+		it changed is loaded.
+	</Card>
+	<Card title="Offline work" icon="cloud-download">
+		Writes made without a connection are saved, survive a crash, and reach the
+		server once.
+	</Card>
+	<Card title="Honest writes" icon="approve-check-circle">
+		A write is confirmed, rejected or uncertain. One that may have worked is never
+		sent twice behind your back.
+	</Card>
+	<Card title="Your tools" icon="puzzle">
+		Works with any function that returns a `Future`, and with any state management.
+		Needs no code generation.
+	</Card>
+</CardGrid>
+
+## Where to go
+
+<CardGrid>
+	<LinkCard title="Getting started" href="/getting-started/" description="Install it and show your first data." />
+	<LinkCard title="Which packages do I need?" href="/choosing-packages/" description="Start with one. Add others for what they do." />
+	<LinkCard title="Selling offline" href="/guides/offline/" description="Writes that wait for a connection, step by step." />
+	<LinkCard title="Compatibility" href="/reference/compatibility/" description="Platforms, versions, and how far each part is proven." />
+</CardGrid>
+
+Every package is a preview, and its API can still change. Some are experimental.
+[Compatibility](/reference/compatibility/) says which.

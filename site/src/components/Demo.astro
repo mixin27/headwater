@@ -1,0 +1,62 @@
+---
+// The market example, built by scripts/demo.sh. It is several megabytes, so it
+// loads only when someone asks for it.
+---
+
+<market-demo class="not-content">
+	<button type="button">Start the demo <span>loads about 3 MB</span></button>
+</market-demo>
+<noscript>The demo needs JavaScript.</noscript>
+
+<script>
+	customElements.define(
+		'market-demo',
+		class extends HTMLElement {
+			connectedCallback() {
+				const button = this.querySelector('button')!;
+				button.addEventListener('click', () => {
+					const frame = document.createElement('iframe');
+					frame.src = '/demo/market/';
+					frame.title = 'Market, a list of made-up stocks with live prices';
+					button.replaceWith(frame);
+					frame.focus();
+				});
+			}
+		},
+	);
+</script>
+
+<style is:global>
+	market-demo {
+		display: grid;
+		height: min(44rem, 85vh);
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.5rem;
+		overflow: hidden;
+		background: var(--sl-color-gray-6);
+	}
+
+	market-demo button {
+		place-self: center;
+		padding: 0.75rem 1.5rem;
+		border: 0;
+		border-radius: 2rem;
+		background: var(--sl-color-text-accent);
+		color: var(--sl-color-black);
+		font-size: var(--sl-text-base);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	market-demo button span {
+		display: block;
+		font-size: var(--sl-text-xs);
+		font-weight: 400;
+	}
+
+	market-demo iframe {
+		width: 100%;
+		height: 100%;
+		border: 0;
+	}
+</style>

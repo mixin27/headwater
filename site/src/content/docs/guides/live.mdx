@@ -1,0 +1,56 @@
+---
+title: Live updates
+description: Show changes as they happen, and notice when one got lost.
+---
+
+import Snippet from '../../../components/Snippet.astro';
+
+A live connection loses messages: when a phone changes networks, or when a server
+restarts. If nobody notices, the screen shows a wrong price and looks fine.
+
+headwater notices. [Try it](/demo/) and lose some messages.
+
+## What your server needs
+
+1. The events of a topic are **numbered without gaps**.
+2. The data that you load says **up to which number** it is complete.
+
+That is enough to find what is missing.
+
+## Connect
+
+`LiveSocket` shares one connection between all topics. It works with any WebSocket
+package. This is `web_socket_channel`:
+
+<Snippet file="live.dart" region="socket" />
+
+## Describe the topic
+
+<Snippet file="live.dart" region="view" />
+
+The topic subscribes first, then loads, drops the events that the data has already,
+and applies the rest. If a number is missing later, it loads again.
+
+Choose `delivery` with care:
+
+- `latest` for whole values, such as a price. If many wait, only the newest for each
+  `id` is applied.
+- `every` for changes that add up, such as amounts. None is skipped.
+
+## Show it
+
+<Snippet file="live.dart" region="widget" />
+
+Many widgets can follow one topic. Each builds again only when its own part changes.
+
+`isCurrent` is false while something is missing. The old value stays, so tell people
+that it may be old. [LiveStatus](/packages/headwater_realtime/#how-it-stays-correct)
+says more exactly why.
+
+## Without numbers
+
+If your server only says *that* something changed, load again when it does. See
+[Updating shared records](/packages/headwater_realtime/#updating-shared-records).
+
+You can also use server-sent events or polling, see
+[Connecting](/packages/headwater_realtime/#connecting).
