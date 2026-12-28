@@ -390,6 +390,8 @@ macOS 27.2 (arm64), Flutter 3.50.4, Dart 3.14.4, Node.js 24.21.0.
   not passed yet. It leaves out `headwater_tracelens`, because `tracelens` 1.0.0 needs
   `meta` 1.19 and Flutter pins an older one before 3.47. A lower limit in TraceLens
   would end that.
+- The crash test of `headwater_sync` runs only with Dart 3.14 or later. Before, `dart
+  build cli` left out SQLite, which is a dev dependency there. In an app it is not.
 - `headwater_flutter` has not run in a browser. Of the browsers, only Chrome was used.
 - No physical device has been used, only simulators and emulators.
 - Flutter 3.38.1, the lowest allowed, has not been run. Its source was checked

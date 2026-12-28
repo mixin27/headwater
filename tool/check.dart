@@ -449,7 +449,12 @@ Future<void> main() async {
         'run',
         main.path,
       ], workingDirectory: work.path);
-      if ('${result.stdout}'.trim() != '[1, 1] 1 offline 1 true') {
+      // Older versions of Dart print this without a line break.
+      final output = '${result.stdout}'.replaceAll(
+        'Running build hooks...',
+        '',
+      );
+      if (output.trim() != '[1, 1] 1 offline 1 true') {
         return 'Unexpected output after pub $resolve: '
             '${result.stdout}${result.stderr}';
       }

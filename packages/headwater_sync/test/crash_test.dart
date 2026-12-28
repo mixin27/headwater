@@ -81,6 +81,12 @@ void main() {
       '${directory.path}/till',
     ]);
     expect(compiled.exitCode, 0, reason: '${compiled.stderr}');
+    if (!Directory('${directory.path}/till/bundle/lib').existsSync()) {
+      final [major, minor, ...] = Platform.version.split('.');
+      final isOld = int.parse(major) == 3 && int.parse(minor) < 14;
+      expect(isOld, isTrue, reason: 'The build has no SQLite.');
+      return markTestSkipped('Before 3.14, Dart builds no dev dependencies.');
+    }
 
     final program =
         '${directory.path}/till/bundle/bin/till${Platform.isWindows ? '.exe' : ''}';
