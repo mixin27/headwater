@@ -2,7 +2,7 @@ name: headwater_dio
 description: >-
   Connects headwater to Dio: cancellation, conditional requests, cache headers
   and precise failures for reads and writes.
-version: 0.1.0-dev.1
+version: 0.1.0-dev.2
 repository: https://github.com/mixin27/headwater/tree/main/packages/headwater_dio
 issue_tracker: https://github.com/mixin27/headwater/issues
 topics:

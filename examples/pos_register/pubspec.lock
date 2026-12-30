@@ -203,7 +203,7 @@ packages:
       path: "../../packages/headwater_sync"
       relative: true
     source: path
-    version: "0.1.0-dev.1"
+    version: "0.1.0-dev.2"
   hooks:
     dependency: transitive
     description:

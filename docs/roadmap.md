@@ -24,7 +24,8 @@ corrected by [ADR 2](adr/0002-spec-corrections.md).
 
 ## Evidence: more answers for an adapter, 2026-12-30
 
-Same machine and SDKs as below. Not published. New API: `SendPostponed`,
+Same machine and SDKs as below. For `0.1.0-dev.2` of `headwater_sync` and
+`headwater_dio`, not published yet. New API: `SendPostponed`,
 `SendUncertain`, `SendAccepted.isEffectPending`, `RemoteRecord.effectsOf`,
 `SyncPolicy.maxEffectDelay`, `SyncStatus.downloads`, `PullPage.total`, and `method`
 and `data` of `fetchQuery`. A `switch` over `SendResult` in an app needs two more cases.
@@ -42,10 +43,13 @@ and `data` of `fetchQuery`. A `switch` over `SendResult` in an app needs two mor
   to send 10,000 edits, and 12.9 to 13.4 before the change.
 - With 2,000 accepted writes whose effect is waited for, one more write with a sync
   takes 20 to 22 ms instead of 16 to 17.
+- With the versions raised: `dart run tool/check.dart` and `--suite browser` pass, and
+  `dart pub publish --dry-run` of both packages, in a clone, has 0 warnings.
+- Not run: tests with PostgreSQL. Not tested: a phone, and a real backend.
 
 ## Evidence: fixes in `headwater_sync` after use in an app, 2026-12-30
 
-Same machine and SDKs as below. Not published: `0.1.0-dev.1` does not have them.
+Same machine and SDKs as below. `0.1.0-dev.1` does not have them, `0.1.0-dev.2` does.
 
 | Was wrong | Evidence in `packages/headwater_sync/test` |
 |---|---|
