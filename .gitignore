@@ -15,6 +15,7 @@ pubspec_overrides.yaml
 # Node.js
 node_modules/
 dist/
+local/
 
 # Coverage and benchmark output
 coverage/

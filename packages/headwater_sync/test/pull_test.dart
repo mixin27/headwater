@@ -288,6 +288,28 @@ void main() {
       expect(await device.stock('p003'), 2);
     });
 
+    test('a server that forgets at once is asked less and less', () async {
+      var downloads = 0;
+      final device = Device(
+        server,
+        backend: SyncBackend(
+          send: (_, _) async => const SendAccepted(),
+          pull: (_, cursor, _) async {
+            if (cursor != null) return const PullPage.expired();
+            if (++downloads > 200) fail('It never stops.');
+            return PullPage(const [], cursor: '$downloads', hasMore: true);
+          },
+        ),
+      );
+      await settleAll();
+      expect(downloads, lessThan(4));
+      expect((await device.sync.status()).failure, isA<DataFormatFailure>());
+      for (var i = 0; i < 360; i++) {
+        await device.advance(const Duration(seconds: 10));
+      }
+      expect(downloads, inInclusiveRange(25, 140));
+    });
+
     test('a server that never has a valid cursor is an error', () async {
       final device = Device(
         server,

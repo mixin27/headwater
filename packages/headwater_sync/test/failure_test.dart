@@ -448,6 +448,174 @@ void main() {
       expect(tries, 2);
     });
 
+    group('that the adapter reports for each write', () {
+      DataFailure? problem;
+      late Set<String> reached;
+      setUp(() {
+        problem = ShopServer.offline;
+        reached = {};
+      });
+
+      SyncBackend adapter({int maxBatch = 1}) => SyncBackend.batched(
+        maxBatch: maxBatch,
+        sendAll: (entries, _) async => {
+          for (final entry in entries)
+            entry.id: switch (problem) {
+              final SourceFailure failure when !reached.contains(entry.id) =>
+                SendFailed(failure),
+              _ => server.handle(entry),
+            },
+        },
+        pull: server.pull,
+        remembersFor: const Duration(days: 1),
+      );
+
+      Future<void> addThree(Device device) async {
+        for (var i = 1; i < 4; i++) {
+          await device.sync.add(sell, Sale('s$i', 'a'), id: '$i');
+          await device.advance(const Duration(seconds: 7));
+        }
+      }
+
+      test('sends all of them once it is back', () async {
+        final device = Device(server, backend: adapter());
+        await settleAll();
+        await addThree(device);
+        await device.advance(const Duration(minutes: 10));
+        for (final entry in await device.sync.outbox()) {
+          expect(entry.status, OutboxStatus.waiting);
+          expect(entry.attempts, 0, reason: 'nothing was sent');
+        }
+        expect((await device.sync.status()).failure, isA<TransportFailure>());
+        problem = null;
+        while (server.applied.isEmpty) {
+          await device.advance(const Duration(milliseconds: 100));
+        }
+        expect(server.applied, ['1', '2', '3']);
+        expect((await device.sync.status()).isDone, isTrue);
+      });
+
+      test('sends the rest if it was lost in the middle', () async {
+        final device = Device(server, backend: adapter(maxBatch: 8));
+        await settleAll();
+        await addThree(device);
+        reached = {'1'};
+        await device.sync.syncNow();
+        expect(server.applied, ['1']);
+        expect((await device.sync.entry('2'))!.attempts, 0);
+        problem = null;
+        await device.sync.syncNow();
+        expect(server.applied, ['1', '2', '3']);
+      });
+
+      test('asks for a new sign-in and goes on', () async {
+        var renewals = 0;
+        final device = Device(
+          server,
+          backend: adapter(maxBatch: 8),
+          onUnauthenticated: (_) async {
+            renewals++;
+            problem = null;
+            return true;
+          },
+        );
+        problem = const AccessFailure(AccessProblem.unauthenticated);
+        await settleAll();
+        await device.sync.add(sell, const Sale('s1', 'a'));
+        await settleAll();
+        expect(renewals, 1);
+        expect(server.applied, hasLength(1));
+        expect((await device.sync.status()).needsSignIn, isFalse);
+      });
+
+      test('asks for a new sign-in if it ended in the middle', () async {
+        var renewals = 0;
+        final device = Device(
+          server,
+          backend: adapter(maxBatch: 8),
+          onUnauthenticated: (_) async {
+            renewals++;
+            problem = null;
+            return true;
+          },
+        );
+        await settleAll();
+        await addThree(device);
+        problem = const AccessFailure(AccessProblem.unauthenticated);
+        reached = {'1'};
+        await device.sync.syncNow();
+        expect(renewals, 1);
+        expect(server.applied, ['1', '2', '3']);
+        expect((await device.sync.status()).needsSignIn, isFalse);
+      });
+    });
+
+    test('ends the wait for writes when reading works again', () async {
+      for (var minutes = 5; minutes < 15; minutes++) {
+        final server = ShopServer()..put(const Product('a', stock: 10));
+        final device = Device(
+          server,
+          policy: const SyncPolicy(pullInterval: Duration(minutes: 1)),
+        );
+        await settleAll();
+        server.beforeSend = server.beforePull = () => throw ShopServer.offline;
+        await device.sync.add(sell, const Sale('s1', 'a'));
+        for (var i = 0; i < minutes * 6; i++) {
+          await device.advance(const Duration(seconds: 10));
+        }
+        final before = server.pulls;
+        server.beforeSend = server.beforePull = null;
+        while (server.pulls == before) {
+          await device.advance(const Duration(milliseconds: 100));
+        }
+        expect(server.applied, hasLength(1), reason: '$minutes minutes');
+        expect((await device.sync.status()).isDone, isTrue);
+      }
+    });
+
+    test('ends the wait for reading when a write arrives', () async {
+      final device = Device(
+        server,
+        policy: const SyncPolicy(pullInterval: Duration(minutes: 1)),
+      );
+      await settleAll();
+      server.beforePull = () => throw ShopServer.offline;
+      for (var i = 0; i < 60; i++) {
+        await device.advance(const Duration(seconds: 10));
+      }
+      server.beforePull = null;
+      await device.sync.add(sell, const Sale('s1', 'a'));
+      await settleAll();
+      expect((await device.sync.status()).failure, isNull);
+    });
+
+    test('a write that comes due while going to rest is not missed', () async {
+      for (var step = 1; step <= 12; step++) {
+        final server = ShopServer()..put(const Product('a', stock: 10));
+        final device = Device(server);
+        await settleAll();
+        server.beforeSend = () => throw ShopServer.interrupted;
+        await device.sync.add(sell, const Sale('s1', 'a'));
+        await settleAll();
+        server.beforeSend = null;
+        // The timer runs a little early, and the time comes at one of the reads.
+        final due = await device.store.read(
+          (reader) async => (await reader.entries(alice)).single.nextTryAt!,
+        );
+        final wait = due.difference(device.clock.nowUtc());
+        device.clock.shiftWallClock(const Duration(milliseconds: -3));
+        var reads = 0;
+        device.hooked.beforeRead = () {
+          if (++reads == step) {
+            device.clock.shiftWallClock(const Duration(milliseconds: 3));
+          }
+        };
+        await device.advance(wait);
+        await device.advance(const Duration(seconds: 1));
+        expect(server.applied, hasLength(1), reason: 'read $step');
+      }
+    });
+
     test('has no timers once everything is done', () async {
       final device = Device(server);
       await device.sync.add(sell, const Sale('s1', 'a'));

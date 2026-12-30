@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:headwater/headwater.dart';
 import 'package:headwater_sync/headwater_sync.dart';
 import 'package:headwater_testing/headwater_testing.dart';
@@ -21,6 +23,25 @@ Future<void> settleAll() async {
   for (var i = 0; i < 60; i++) {
     await settle();
   }
+}
+
+/// Lets a test act in the middle of a read.
+final class HookedStore implements DurableSyncStore {
+  HookedStore(this._store);
+
+  final MemorySyncStore _store;
+  FutureOr<void> Function()? beforeRead;
+
+  @override
+  Future<R> read<R>(Future<R> Function(SyncReader reader) action) =>
+      _store.read((reader) async {
+        await beforeRead?.call();
+        return action(reader);
+      });
+
+  @override
+  Future<R> write<R>(Future<R> Function(SyncWriter writer) action) =>
+      _store.write(action);
 }
 
 /// One device with its database.
@@ -47,6 +68,7 @@ final class Device {
   final ShopServer server;
   SyncBackend backend;
   final MemorySyncStore store;
+  late final HookedStore hooked = HookedStore(store);
   final FakeClock clock;
   final List<SyncFeed> feeds;
   final SyncPolicy policy;
@@ -66,7 +88,7 @@ final class Device {
     );
     sync = SyncEngine(
       client,
-      store: store,
+      store: hooked,
       backend: backend,
       collections: [products, sales],
       operations: [

@@ -22,6 +22,26 @@ Maintainer document. Do not link to it from public text.
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
 
+## Evidence: fixes in `headwater_sync` after use in an app, 2026-12-30
+
+Same machine and SDKs as below. Not published: `0.1.0-dev.1` does not have them.
+
+| Was wrong | Evidence in `packages/headwater_sync/test` |
+|---|---|
+| No connection, reported by the adapter for each write, made every write wait by itself | `failure_test.dart`, group `that the adapter reports for each write` |
+| An expired sign-in, reported in the same way, was not renewed | The same group |
+| Reading worked again, but writes kept waiting, and the other way round | `failure_test.dart`, `ends the wait for ...` |
+| A write that came due while the engine went to rest was missed | `failure_test.dart`, `... going to rest is not missed` |
+| A server that refuses a cursor right after a download caused downloads without a pause | `pull_test.dart`, `a server that forgets at once ...` |
+| `close` did not wait for reads that a listener began | `scope_test.dart`, `closing waits for reads ...` |
+
+- Each test failed before the change.
+- `dart run tool/check.dart`: all steps pass, in about two minutes.
+- Six runs with three writes made offline, against a local server: they arrived 10 to
+  26 seconds apart before, and together now. The first one still waits for the next
+  try, 8 to 25 seconds here and up to `maxDelay`, unless the app calls `revalidate`.
+- Not tested: a phone, and a real backend.
+
 ## Evidence: documentation site, 2026-12-28
 
 Same machine and SDKs as below. [site.md](site.md) says how it is deployed.

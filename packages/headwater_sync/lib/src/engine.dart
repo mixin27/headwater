@@ -129,6 +129,9 @@ final class SyncEngine implements ClientExtension, Inspectable {
   /// Whether something happened that the loop has not looked at yet.
   bool _isDirty = false;
   int? _preparedEpoch;
+
+  /// When the last round began to look for writes.
+  DateTime? _lookedAt;
   Timer? _timer;
   Timer? _resuming;
 
@@ -139,8 +142,10 @@ final class SyncEngine implements ClientExtension, Inspectable {
   /// Writes that this worker is sending.
   final Set<OutboxEntry> _sending = {};
   Completer<SyncStatus>? _finished;
-  int _saving = 0;
-  Completer<void>? _saved;
+
+  /// How often the store is in use.
+  int _using = 0;
+  Completer<void>? _unused;
 
   late final _Pause _sendPause = _Pause(this);
   late final _Pause _pullPause = _Pause(this);
@@ -615,7 +620,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
     });
   }
 
-  /// Stops the engine and waits until running changes are saved. Then the
+  /// Stops the engine and waits until it no longer uses the store. Then the
   /// database can be closed. The client stays open.
   Future<void> close() async {
     if (!_isClosed) {
@@ -643,7 +648,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
         }
       }
     }
-    if (_saving > 0) await (_saved ??= Completer()).future;
+    if (_using > 0) await (_unused ??= Completer()).future;
   }
 
   void _end() {
@@ -746,11 +751,14 @@ final class SyncEngine implements ClientExtension, Inspectable {
   Future<void> _round(DataScope scope, int epoch) async {
     _sendPause.checkTime();
     _pullPause.checkTime();
+    _lookedAt = _now;
     if (_preparedEpoch != epoch) {
       await _prepare(scope);
       if (epoch != _epoch) return;
       _preparedEpoch = epoch;
     }
+    // If a write is tried in this round, it shows itself whether that works.
+    final wasPaused = _sendPause.isActive;
     await _recoverLeases(scope);
     if (_endWaits) {
       _endWaits = false;
@@ -774,7 +782,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
       _isDirty = true;
     }
     if (epoch != _epoch) return;
-    await _pull(scope, epoch);
+    await _pull(scope, epoch, wasPaused: wasPaused);
   }
 
   /// Lets writes go now whose connection was lost. Those that the server
@@ -822,7 +830,16 @@ final class SyncEngine implements ClientExtension, Inspectable {
     try {
       final scope = client.scope;
       next = await _guard(
-        () => store.read((reader) => reader.nextTime(scope, _now)),
+        () => store.read((reader) {
+          // A write can have come due after the last look. Timers can also run
+          // a little before the time on the device's clock.
+          final now = _now;
+          final lookedAt = _lookedAt;
+          return reader.nextTime(
+            scope,
+            lookedAt != null && lookedAt.isBefore(now) ? lookedAt : now,
+          );
+        }),
       );
       if (_finished != null) status = await this.status();
     } on DataFailure catch (failure) {
@@ -1074,7 +1091,8 @@ final class SyncEngine implements ClientExtension, Inspectable {
         failure == null &&
         (problems.length < batch.length ||
             batch.length == 1 && toSend.isNotEmpty && backend.sendAll != null);
-    _noteSending(signedOut ?? (isAnswered ? null : problems.firstOrNull));
+    // The others are sent next. If the problem is still there, they show it.
+    _noteSending(isAnswered ? null : signedOut ?? problems.firstOrNull);
   }
 
   Future<void> _tryGiveBack(DataScope scope, List<OutboxEntry> batch) =>
@@ -1085,10 +1103,30 @@ final class SyncEngine implements ClientExtension, Inspectable {
     MutationContext context,
   ) async {
     final sendAll = backend.sendAll;
-    if (sendAll != null) return sendAll(entries, context);
-    final entry = entries.single;
-    return {entry.id: await backend.send!(entry, context)};
+    final results = sendAll != null
+        ? await sendAll(entries, context)
+        : {entries.single.id: await backend.send!(entries.single, context)};
+    // An adapter may report for each write what stopped the whole request.
+    final problems = [
+      for (final entry in entries)
+        if (results[entry.id] case SendFailed(
+          :final failure,
+        ) when _isShared(failure))
+          failure,
+    ];
+    if (problems.length == entries.length) throw problems.first;
+    return results;
   }
+
+  /// Whether a problem says nothing about the write itself.
+  static bool _isShared(DataFailure? failure) =>
+      _isOffline(failure) ||
+      failure is AccessFailure &&
+          failure.problem == AccessProblem.unauthenticated;
+
+  static bool _isOffline(DataFailure? failure) =>
+      failure is TransportFailure &&
+      failure.problem == TransportProblem.offline;
 
   Future<SendResult?> _lookUp(OutboxEntry entry) =>
       _ask(policy.sendTimeout, (context) => backend.lookUp!(entry, context));
@@ -1184,7 +1222,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
       return work.reject(entry, forbidden);
     }
     if (!mayHaveBeenApplied) {
-      if (isOwn && failure is TransportFailure) {
+      if (isOwn && failure is TransportFailure && !_isOffline(failure)) {
         // The server answered this write only, so only this one waits.
         entry
           .._become(OutboxStatus.waiting, work.now)
@@ -1248,6 +1286,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
     _sendFailure = failure;
     if (failure == null) {
       _sendPause.reset();
+      if (_isOffline(_pullFailure)) _pullPause.reset();
     } else if (failure case AccessFailure(
       problem: AccessProblem.unauthenticated,
     )) {
@@ -1291,7 +1330,11 @@ final class SyncEngine implements ClientExtension, Inspectable {
 
   // Reading from the server.
 
-  Future<void> _pull(DataScope scope, int epoch) async {
+  Future<void> _pull(
+    DataScope scope,
+    int epoch, {
+    required bool wasPaused,
+  }) async {
     if (feeds.isEmpty || _needsSignIn || _pullPause.isActive) return;
     final interval = policy.pullInterval;
     final pulledAt = _pulledAt;
@@ -1312,6 +1355,11 @@ final class SyncEngine implements ClientExtension, Inspectable {
       _pulledAt = _link.clock.elapsed();
       _pullFailure = null;
       _pullPause.reset();
+      if (wasPaused && _isOffline(_sendFailure)) {
+        _sendPause.reset();
+        _endWaits = true;
+        _isDirty = true;
+      }
       _link.emit(DataEventKind.syncPulled);
       _notify(const _Change({}, entries: false));
     } on DataFailure catch (failure) {
@@ -1352,10 +1400,11 @@ final class SyncEngine implements ClientExtension, Inspectable {
       if (epoch != _epoch) return false;
       final page = await _loadPage(feed, cursor);
       if (epoch != _epoch || _isClosed) return false;
-      if (page.isExpired && cursor == null ||
+      if (page.isExpired && (cursor == null || run.wasExpired) ||
           !page.isExpired && page.hasMore && page.cursor == cursor) {
         throw const DataFormatFailure(cause: 'The feed makes no progress');
       }
+      if (page.isExpired) run.wasExpired = true;
       final isOver = await _write(
         scope,
         (work) => _takePage(work, feed, start, isOutdated, page, run.known),
@@ -1463,24 +1512,14 @@ final class SyncEngine implements ClientExtension, Inspectable {
     bool wakes = true,
   }) async {
     late _Work work;
-    _saving++;
-    final R result;
-    try {
-      result = await _guard(
-        () => store.write((writer) async {
-          work = _Work(this, scope, writer, _now);
-          final result = await action(work);
-          await work.finish();
-          return result;
-        }),
-      );
-    } finally {
-      _saving--;
-      if (_saving == 0) {
-        _saved?.complete();
-        _saved = null;
-      }
-    }
+    final result = await _guard(
+      () => store.write((writer) async {
+        work = _Work(this, scope, writer, _now);
+        final result = await action(work);
+        await work.finish();
+        return result;
+      }),
+    );
     for (final (kind, label, id, reason) in work.events) {
       _link.emit(kind, label: label, trace: _traceOf(kind, id), reason: reason);
     }
@@ -1563,7 +1602,8 @@ final class SyncEngine implements ClientExtension, Inspectable {
   }
 
   /// Turns what a store throws into a [StorageFailure].
-  static Future<R> _guard<R>(Future<R> Function() action) async {
+  Future<R> _guard<R>(Future<R> Function() action) async {
+    _using++;
     try {
       return await action();
     } on DataFailure {
@@ -1572,6 +1612,12 @@ final class SyncEngine implements ClientExtension, Inspectable {
       Error.throwWithStackTrace(error.error, error.stack);
     } on Object catch (error, stack) {
       Error.throwWithStackTrace(StorageFailure(cause: error), stack);
+    } finally {
+      _using--;
+      if (_using == 0) {
+        _unused?.complete();
+        _unused = null;
+      }
     }
   }
 
@@ -1662,6 +1708,10 @@ final class _PullRun {
   /// Entries that the server had accepted when it began.
   final Set<String> known;
   bool isDone = false;
+
+  /// Whether the server refused a cursor. A second time is an error, so that
+  /// downloads do not follow each other without a pause.
+  bool wasExpired = false;
 }
 
 /// Waits longer after each failure in a row.
@@ -1706,20 +1756,17 @@ final class _CollectionOwner<T> implements RecordOwner<List<SyncRecord<T>>> {
   final SyncCollection<T> collection;
 
   @override
-  Future<DataValue<List<SyncRecord<T>>>> read(DataScope scope) =>
-      SyncEngine._guard(
-        () => engine.store.read((reader) async {
-          final records = await SyncEngine._all(reader, scope, collection);
-          final feed = engine._feeds[collection.name];
-          final isLoaded =
-              feed == null ||
-              (await reader.checkpoint(scope, feed.name))?.pulledAt != null;
-          // An empty list is shown only when the server said so.
-          return records.isEmpty && !isLoaded
-              ? const Absent()
-              : Present(records);
-        }),
-      );
+  Future<DataValue<List<SyncRecord<T>>>> read(DataScope scope) => engine._guard(
+    () => engine.store.read((reader) async {
+      final records = await SyncEngine._all(reader, scope, collection);
+      final feed = engine._feeds[collection.name];
+      final isLoaded =
+          feed == null ||
+          (await reader.checkpoint(scope, feed.name))?.pulledAt != null;
+      // An empty list is shown only when the server said so.
+      return records.isEmpty && !isLoaded ? const Absent() : Present(records);
+    }),
+  );
 
   /// The engine has saved them already.
   @override

@@ -123,6 +123,10 @@ final class SendConflict extends SendResult {
 }
 
 /// This write failed, but others of the same request may not have.
+///
+/// If all writes of a request report that there is no connection, or that the
+/// server requires signing in, that counts as a failure of the request. None of
+/// them then waits by itself, and `ClientConfig.onUnauthenticated` is called.
 final class SendFailed extends SendResult {
   /// Creates a result.
   const SendFailed(this.failure);

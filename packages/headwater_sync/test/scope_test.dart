@@ -228,4 +228,28 @@ void main() {
     await settleAll();
     expect(device.clock.activeTimers, 0);
   });
+
+  test('closing waits for reads that a listener began', () async {
+    final device = Device(server);
+    await settleAll();
+    final gate = Completer<void>();
+    var isReading = false;
+    device.hooked.beforeRead = () {
+      isReading = true;
+      return gate.future;
+    };
+    final listener = device.sync.watchOutbox().listen(
+      (_) {},
+      onError: (Object _) {},
+    );
+    await settleAll();
+    expect(isReading, isTrue);
+    var isClosed = false;
+    final closing = device.sync.close().then((_) => isClosed = true);
+    await settleAll();
+    expect(isClosed, isFalse);
+    gate.complete();
+    await closing;
+    await listener.cancel();
+  });
 }
