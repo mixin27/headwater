@@ -105,6 +105,14 @@ final class OutboxEntry {
         _ => null,
       }
       .._maybeSent = body['maybeSent'] == true
+      .._isInParts = body['inParts'] == true
+      .._awaitedUntil = switch (body[_awaited]) {
+        final int micros => DateTime.fromMicrosecondsSinceEpoch(
+          micros,
+          isUtc: true,
+        ),
+        _ => null,
+      }
       .._failureCode = code
       .._resolutions = body['resolutions'] as int? ?? 0
       .._replacedBy = body['replacedBy'] as String?;
@@ -163,6 +171,20 @@ final class OutboxEntry {
 
   /// Whether an earlier try may have reached the server.
   bool _maybeSent = false;
+
+  /// Whether a record had its effect without proof that the server has it all.
+  bool _isInParts = false;
+
+  /// Until when its effect may still arrive, after it was accepted.
+  DateTime? _awaitedUntil;
+  static const String _awaited = 'awaitedUntil';
+
+  static DateTime? _awaitedUntilOf(StoredEntry entry) =>
+      // Most entries wait for nothing, and there can be thousands.
+      entry.body.contains('"$_awaited"')
+      ? OutboxEntry._from(entry)._awaitedUntil
+      : null;
+
   String? _failureCode;
 
   /// How often a conflict was settled without asking.
@@ -250,6 +272,8 @@ final class OutboxEntry {
       if (_failures > 0) 'failures': _failures,
       'sentAt': ?_sentAt?.microsecondsSinceEpoch,
       if (_maybeSent) 'maybeSent': true,
+      if (_isInParts) 'inParts': true,
+      _awaited: ?_awaitedUntil?.microsecondsSinceEpoch,
       'code': ?_failureCode,
       if (_resolutions > 0) 'resolutions': _resolutions,
       'replacedBy': ?_replacedBy,

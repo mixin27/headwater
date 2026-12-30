@@ -22,6 +22,27 @@ Maintainer document. Do not link to it from public text.
 Exit tests are in section 15 of the [spec](archive/original-spec.md), as
 corrected by [ADR 2](adr/0002-spec-corrections.md).
 
+## Evidence: more answers for an adapter, 2026-12-30
+
+Same machine and SDKs as below. Not published. New API: `SendPostponed`,
+`SendUncertain`, `SendAccepted.isEffectPending`, `RemoteRecord.effectsOf`,
+`SyncPolicy.maxEffectDelay`, `SyncStatus.downloads`, `PullPage.total`, and `method`
+and `data` of `fetchQuery`. A `switch` over `SendResult` in an app needs two more cases.
+
+| Requirement | Evidence in `packages/headwater_sync/test/effects_test.dart` |
+|---|---|
+| Stock is right at every moment if a server saves sales in parts, applies them late and loses answers | `the stock is right at every moment`, 60 seeds of 25 steps |
+| An effect that never comes ends after the limit, also after a restart or with a wrong clock | `the wait ...`, `a clock that was wrong ...` |
+| A refused request keeps its writes and says why | Group `a request that is refused` |
+| Progress of a download, also after a restart | Group `a download` |
+
+- `dart run tool/check.dart`: all steps pass.
+- Eight bugs planted on purpose: six were caught at first, and all after two more tests.
+- `benchmarks/bin/outbox.dart`, compiled, four runs each in turn: 12.7 to 13.2 seconds
+  to send 10,000 edits, and 12.9 to 13.4 before the change.
+- With 2,000 accepted writes whose effect is waited for, one more write with a sync
+  takes 20 to 22 ms instead of 16 to 17.
+
 ## Evidence: fixes in `headwater_sync` after use in an app, 2026-12-30
 
 Same machine and SDKs as below. Not published: `0.1.0-dev.1` does not have them.

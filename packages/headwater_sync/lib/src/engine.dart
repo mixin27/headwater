@@ -155,6 +155,10 @@ final class SyncEngine implements ClientExtension, Inspectable {
   DataFailure? _sendFailure;
   DataFailure? _pullFailure;
   final Map<String, _PullRun> _runs = {};
+  final Map<String, DownloadProgress> _downloads = {};
+
+  /// When the effect of an accepted write is waited for no longer.
+  DateTime? _awaitedUntil;
 
   SyncCollection<Object?> _collectionOf(RecordRef ref) =>
       _collections[ref.collection] ??
@@ -534,6 +538,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
       needsSignIn: _needsSignIn,
       pulledAt: isPulled ? pulledAt : null,
       oldestAt: waiting.firstOrNull?.createdAt,
+      downloads: Map.unmodifiable(_downloads),
     );
   }
 
@@ -669,6 +674,8 @@ final class SyncEngine implements ClientExtension, Inspectable {
     _resuming?.cancel();
     _resuming = null;
     _runs.clear();
+    _downloads.clear();
+    _awaitedUntil = null;
     _pullNow = true;
     _pulledAt = null;
     _needsSignIn = false;
@@ -744,7 +751,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
   void _noteStorage(DataFailure failure, int epoch) {
     if (epoch != _epoch) return;
     _sendFailure = failure;
-    _sendPause.extend(failure);
+    _sendPause.extend(_retryAfter(failure));
     _link.emit(DataEventKind.storageFailed);
   }
 
@@ -859,11 +866,13 @@ final class SyncEngine implements ClientExtension, Inspectable {
     final waits = [
       if (!_needsSignIn) ...[
         ?_sendPause.left ?? next?.difference(_now),
-        if (feeds.isNotEmpty)
+        if (feeds.isNotEmpty) ...[
           ?_pullPause.left ??
               (interval == null || pulledAt == null
                   ? null
                   : pulledAt + interval - _link.clock.elapsed()),
+          if (!_pullPause.isActive) ?_awaitedUntil?.difference(_now),
+        ],
       ],
     ];
     _timer?.cancel();
@@ -1058,6 +1067,8 @@ final class SyncEngine implements ClientExtension, Inspectable {
       }
     }
     if (_isClosed) return;
+    final postponed = results.values.whereType<SendPostponed>().toList();
+    final isAllPostponed = postponed.length == batch.length;
     await _write(scope, (work) async {
       for (final sent in batch) {
         final entry = await _leased(work, sent);
@@ -1072,11 +1083,22 @@ final class SyncEngine implements ClientExtension, Inspectable {
             mayHaveBeenApplied: mayHaveBeenApplied,
           );
         } else {
-          await _handleResult(work, entry, result, known);
+          await _handleResult(
+            work,
+            entry,
+            result,
+            known,
+            isAllPostponed: isAllPostponed,
+          );
         }
       }
     });
     if (epoch != _epoch) return;
+    if (isAllPostponed) {
+      _sendFailure = RejectedFailure(code: postponed.first.code);
+      _sendPause.extend(postponed.first.retryAfter);
+      return _notify(const _Change({}, entries: false));
+    }
     final problems = [
       ?failure,
       for (final result in results.values)
@@ -1166,28 +1188,67 @@ final class SyncEngine implements ClientExtension, Inspectable {
     };
   }
 
-  Future<Set<String>> _acceptedEntries(DataScope scope) => _guard(
+  Future<List<StoredEntry>> _shownAccepted(DataScope scope) => _guard(
     () => store.read(
-      (reader) async => {
-        for (final entry in await reader.entries(
-          scope,
-          statuses: {OutboxStatus.confirmed},
-          shows: true,
-        ))
-          entry.id,
-      },
+      (reader) => reader.entries(
+        scope,
+        statuses: {OutboxStatus.confirmed},
+        shows: true,
+      ),
     ),
   );
+
+  /// The writes whose effect is in everything that the server sends from now
+  /// on, but that are still laid on top here.
+  Future<Set<String>> _acceptedEntries(DataScope scope) async {
+    final now = _now;
+    final accepted = <String>{};
+    DateTime? awaitedUntil;
+    for (final stored in await _shownAccepted(scope)) {
+      final until = OutboxEntry._awaitedUntilOf(stored);
+      if (until == null ||
+          !until.isAfter(now) ||
+          // Else the device's clock was changed.
+          until.isAfter(now.add(policy.maxEffectDelay))) {
+        accepted.add(stored.id);
+      } else if (awaitedUntil == null || until.isBefore(awaitedUntil)) {
+        awaitedUntil = until;
+      }
+    }
+    if (scope == client.scope) _awaitedUntil = awaitedUntil;
+    return accepted;
+  }
 
   Future<void> _handleResult(
     _Work work,
     OutboxEntry entry,
     SendResult result,
-    Set<String> known,
-  ) async {
+    Set<String> known, {
+    required bool isAllPostponed,
+  }) async {
     switch (result) {
-      case SendAccepted(:final records, :final ids):
-        await work.confirm(entry, records: records, ids: ids, known: known);
+      case SendAccepted(:final records, :final ids, :final isEffectPending):
+        await work.confirm(
+          entry,
+          records: records,
+          ids: ids,
+          known: known,
+          isEffectPending: isEffectPending,
+        );
+      case SendPostponed(:final retryAfter):
+        if (isAllPostponed) {
+          await _returnUnsent(work, entry);
+        } else {
+          await _wait(work, entry, retryAfter);
+        }
+        work.event(DataEventKind.syncRetryScheduled, entry, 'rejected');
+      case SendUncertain(:final code):
+        entry
+          .._maybeSent = true
+          .._failureCode = code
+          .._become(OutboxStatus.uncertain, work.now);
+        await work.save(entry);
+        work.event(DataEventKind.syncUncertain, entry);
       case SendRefused(:final code):
         await work.reject(entry, code);
       case SendConflict(:final records):
@@ -1211,7 +1272,8 @@ final class SyncEngine implements ClientExtension, Inspectable {
     bool isOwn = false,
   }) async {
     // The server already has it, whatever happened to its answer.
-    if (entry._records.isNotEmpty &&
+    if (!entry._isInParts &&
+        entry._records.isNotEmpty &&
         entry._covered.containsAll(entry._records)) {
       return work.confirm(entry);
     }
@@ -1223,14 +1285,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
     }
     if (!mayHaveBeenApplied) {
       if (isOwn && failure is TransportFailure && !_isOffline(failure)) {
-        // The server answered this write only, so only this one waits.
-        entry
-          .._become(OutboxStatus.waiting, work.now)
-          .._nextTryAt = work.now.add(
-            _delay(entry._attempts, failure.retryAfter),
-          );
-        if (!entry._maybeSent) entry._sentAt = null;
-        await work.save(entry);
+        await _wait(work, entry, failure.retryAfter);
       } else {
         await _returnUnsent(work, entry);
       }
@@ -1259,6 +1314,15 @@ final class SyncEngine implements ClientExtension, Inspectable {
       await work.save(entry);
       work.event(DataEventKind.syncUncertain, entry, failure.reason);
     }
+  }
+
+  /// Lets only this write wait, because the server answered others.
+  Future<void> _wait(_Work work, OutboxEntry entry, Duration? retryAfter) {
+    entry
+      .._become(OutboxStatus.waiting, work.now)
+      .._nextTryAt = work.now.add(_delay(entry._attempts, retryAfter));
+    if (!entry._maybeSent) entry._sentAt = null;
+    return work.save(entry);
   }
 
   static String _codeOf(DataFailure failure) => switch (failure) {
@@ -1292,7 +1356,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
     )) {
       _needsSignIn = true;
     } else if (failure is! SourceFailure || failure.canRetry) {
-      _sendPause.extend(failure);
+      _sendPause.extend(_retryAfter(failure));
     }
     _notify(const _Change({}, entries: false));
   }
@@ -1370,7 +1434,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
         _needsSignIn = true;
       } else {
         _pullNow = true;
-        _pullPause.extend(failure);
+        _pullPause.extend(_retryAfter(failure));
       }
       _link.emit(DataEventKind.syncPullFailed, reason: failure.reason);
       _notify(const _Change({}, entries: false));
@@ -1379,7 +1443,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
 
   /// Whether the server accepted writes whose results are not here yet.
   Future<bool> _isDataMissing(DataScope scope) async =>
-      (await _acceptedEntries(scope)).isNotEmpty;
+      (await _shownAccepted(scope)).isNotEmpty;
 
   /// Reads a feed. Returns `false` if it is not finished.
   Future<bool> _pullFeed(DataScope scope, int epoch, SyncFeed feed) async {
@@ -1398,6 +1462,18 @@ final class SyncEngine implements ClientExtension, Inspectable {
       final isOutdated = start != null && start.version != feed.version;
       final cursor = isOutdated ? null : start?.cursor;
       if (epoch != _epoch) return false;
+      final isComplete =
+          isOutdated ||
+          (start?.isRebuilding ?? true) ||
+          start?.pulledAt == null;
+      if (isComplete && (cursor == null || _downloads[feed.name] == null)) {
+        final count = cursor == null
+            ? 0
+            : await _countLoaded(scope, feed, start!);
+        if (epoch != _epoch) return false;
+        _downloads[feed.name] = DownloadProgress._(count, null);
+        _notify(const _Change({}, entries: false));
+      }
       final page = await _loadPage(feed, cursor);
       if (epoch != _epoch || _isClosed) return false;
       if (page.isExpired && (cursor == null || run.wasExpired) ||
@@ -1412,6 +1488,19 @@ final class SyncEngine implements ClientExtension, Inspectable {
       );
       // Another worker was faster. Go on from where it is.
       if (isOver == null) continue;
+      if (epoch != _epoch) return false;
+      final progress = _downloads[feed.name];
+      if (progress != null) {
+        if (isOver) {
+          _downloads.remove(feed.name);
+        } else {
+          _downloads[feed.name] = DownloadProgress._(
+            progress.records + page.records.length,
+            page.total ?? progress.total,
+          );
+        }
+        _notify(const _Change({}, entries: false));
+      }
       if (!isOver) continue;
       run.isDone = true;
       if (_runs.length == feeds.length &&
@@ -1422,6 +1511,26 @@ final class SyncEngine implements ClientExtension, Inspectable {
     }
     return false;
   }
+
+  /// How much of a download was saved before the app was started again.
+  Future<int> _countLoaded(
+    DataScope scope,
+    SyncFeed feed,
+    StoredCheckpoint start,
+  ) => _guard(
+    () => store.read((reader) async {
+      if (start.isRebuilding) {
+        return (await reader.staged(scope, feed.name)).length;
+      }
+      var count = 0;
+      for (final name in feed.collections) {
+        for (final record in await reader.records(scope, name)) {
+          if (record.accepted != null) count++;
+        }
+      }
+      return count;
+    }),
+  );
 
   /// Saves a page and its cursor together. Returns whether the feed is read up
   /// to its end, or `null` if the page does not follow what is saved.
@@ -1475,7 +1584,7 @@ final class SyncEngine implements ClientExtension, Inspectable {
       await work.stage(feed, record.ref, data, record.revision);
       // It has the effect of a write that is shown on top of the old copy. Both
       // change together, so that nothing counts twice.
-      for (final id in record.writes) {
+      for (final id in {...record.writes, ...record.effectsOf}) {
         if ((await work.entry(id))?._shows ?? false) {
           await work.take(record);
           break;
@@ -1735,11 +1844,10 @@ final class _Pause {
     if ((left ?? Duration.zero) <= Duration.zero) _until = null;
   }
 
-  void extend(DataFailure failure) {
+  void extend(Duration? retryAfter) {
     _failures++;
     _until =
-        engine._link.clock.elapsed() +
-        engine._delay(_failures, SyncEngine._retryAfter(failure));
+        engine._link.clock.elapsed() + engine._delay(_failures, retryAfter);
   }
 
   void reset() {

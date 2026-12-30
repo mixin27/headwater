@@ -58,6 +58,17 @@ already has its effect, and is left out when those are shown. An accepted write
 whose records did not come yet stays on top until a full read that began after the
 answer.
 
+A server can also accept a write first and change its records later. The adapter
+says so with `isEffectPending`. A full read then proves nothing, so only a record
+that names the write ends its preview. A time limit of ten minutes keeps a
+missing name from hiding the server's data forever. The other choice, to wait
+without an end, would do that. After a complete new download within this time, a
+record that has the effect without naming it counts twice until the limit.
+
+`effectsOf` names a write without proving that the server has all of it. It is
+apart from `writes`, because most servers save a write as a whole, and there one
+record is enough to know that a lost answer was a yes.
+
 An old receipt can hold an old record. Revisions keep it from replacing newer
 data, also in a copy that is still being collected.
 

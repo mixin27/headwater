@@ -177,12 +177,16 @@ final class _Work {
     List<RemoteRecord> records = const [],
     Map<RecordRef, String> ids = const {},
     Set<String> known = const {},
+    bool isEffectPending = false,
   }) async {
     for (final MapEntry(key: ref, value: id) in ids.entries) {
       await store.putAssignedId(scope, ref, id);
     }
     entry
       .._become(OutboxStatus.confirmed, now)
+      .._awaitedUntil = isEffectPending
+          ? now.add(engine.policy.maxEffectDelay)
+          : null
       .._failureCode = null;
     if (ids.isNotEmpty) await _renameIn(entry);
     await save(entry);
@@ -200,7 +204,7 @@ final class _Work {
       }
       touched.add(ref);
     }
-    final covers = {...known, entry.id};
+    final covers = {...known, if (!isEffectPending) entry.id};
     for (final record in records) {
       await take(record, covers: covers);
     }
@@ -479,6 +483,9 @@ final class _Work {
     if (feed != null && await _isRebuilding(feed)) {
       await stage(feed, ref, data, remote.revision);
     }
+    for (final id in remote.effectsOf) {
+      await _cover(id, {ref}, isPart: true);
+    }
     for (final id in {...covers, ...remote.writes}) {
       await _cover(id, {ref}, isEcho: remote.writes.contains(id));
     }
@@ -528,12 +535,14 @@ final class _Work {
     String id,
     Set<RecordRef> refs, {
     bool isEcho = false,
+    bool isPart = false,
   }) async {
     final entry = await this.entry(id);
     if (entry == null || !entry._shows) return;
     final own = refs.intersection(entry._records);
     if (own.isEmpty) return;
     entry._covered.addAll(own);
+    if (isPart) entry._isInParts = true;
     touched.addAll(own);
     // The server has done it, even if its answer never came. An entry that is
     // being sent gets its answer soon.

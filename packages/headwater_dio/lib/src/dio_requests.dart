@@ -14,6 +14,10 @@ extension HeadwaterDio on Dio {
   ///   asked to confirm it instead of sending it again.
   /// - `Cache-Control` can shorten how long the value counts as fresh.
   ///
+  /// Some servers want a `POST` with [data] for a read. It must change nothing
+  /// there, because it can be repeated. Without [method], the one in [options]
+  /// counts, or `GET`.
+  ///
   /// [decode] turns the response data into the value. If it throws, the request
   /// fails with a [DataFormatFailure]. Other failures are described by
   /// [describeDioException].
@@ -21,6 +25,8 @@ extension HeadwaterDio on Dio {
     QueryContext context,
     String path, {
     required T Function(Object? data) decode,
+    String? method,
+    Object? data,
     Map<String, dynamic>? queryParameters,
     Options? options,
   }) async {
@@ -30,10 +36,11 @@ extension HeadwaterDio on Dio {
       context.cancelSignal,
       (cancelToken) => request<Object?>(
         path,
+        data: data,
         queryParameters: queryParameters,
         cancelToken: cancelToken,
         options: base.copyWith(
-          method: base.method ?? 'GET',
+          method: method ?? base.method ?? 'GET',
           headers: {
             ...?base.headers,
             'if-none-match': ?context.validators?.etag,

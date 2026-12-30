@@ -153,17 +153,23 @@ final class RemoteRecord {
   ///
   /// [revision] is a number that the server raises by one with each change of the
   /// record. Without it, the record that arrives last wins. [writes] are the IDs
-  /// of the outbox entries that made the change, if the server knows them.
+  /// of the outbox entries that made the change, if the server knows them. A
+  /// server that saves a write in parts needs [effectsOf] instead.
   const RemoteRecord(
     this.ref,
     Map<String, Object?> this.data, {
     this.revision,
     this.writes = const {},
+    this.effectsOf = const {},
   });
 
   /// Says that a record was removed.
-  const RemoteRecord.removed(this.ref, {this.revision, this.writes = const {}})
-    : data = null;
+  const RemoteRecord.removed(
+    this.ref, {
+    this.revision,
+    this.writes = const {},
+    this.effectsOf = const {},
+  }) : data = null;
 
   /// Which record this is.
   final RecordRef ref;
@@ -176,5 +182,14 @@ final class RemoteRecord {
 
   /// The outbox entries whose effect became part of the record with this
   /// change.
+  ///
+  /// One such record proves that the server has all of the write. If its answer
+  /// was lost, it is then not sent again.
   final Set<String> writes;
+
+  /// Like [writes], but the server may not have the rest of the write yet.
+  ///
+  /// The record is not changed twice on screen, and the write is still sent
+  /// until the server answers.
+  final Set<String> effectsOf;
 }

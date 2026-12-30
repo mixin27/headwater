@@ -1,6 +1,6 @@
 # package:headwater_dio/headwater_dio.dart
 extension HeadwaterDio on Dio
-  Future<FetchResult<T>> fetchQuery<T>(QueryContext context, String path, {required T Function(Object?) decode, Map<String, dynamic>? queryParameters, Options? options})
+  Future<FetchResult<T>> fetchQuery<T>(QueryContext context, String path, {required T Function(Object?) decode, String? method, Object? data, Map<String, dynamic>? queryParameters, Options? options})
   Future<R> sendMutation<R>(MutationContext context, String path, {required R Function(Object?) decode, String method = 'POST', Object? data, Map<String, dynamic>? queryParameters, Options? options, String? idempotencyHeader = 'Idempotency-Key'})
 SourceFailure describeDioException(DioException exception)
 

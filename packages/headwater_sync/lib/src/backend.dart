@@ -95,19 +95,66 @@ final class SendAccepted extends SendResult {
   ///
   /// [ids] are the IDs the server gave to new records, by the reference that the
   /// app used. Operations need [SyncOperation.withIds] for that.
-  const SendAccepted({this.records = const [], this.ids = const {}});
+  ///
+  /// Set [isEffectPending] if the server has the write, but changes its records
+  /// only later. See there.
+  const SendAccepted({
+    this.records = const [],
+    this.ids = const {},
+    this.isEffectPending = false,
+  });
 
   /// The changed records.
   final List<RemoteRecord> records;
 
   /// The IDs the server gave to new records.
   final Map<RecordRef, String> ids;
+
+  /// Whether the changed records come later than this answer.
+  ///
+  /// The preview of the write then stays on each of its records until one
+  /// arrives that names the write in [RemoteRecord.writes] or
+  /// [RemoteRecord.effectsOf]. So use this only if your changes name them. After
+  /// [SyncPolicy.maxEffectDelay], the next complete read ends it in any case.
+  ///
+  /// Without this, the next complete read counts as having the effect.
+  final bool isEffectPending;
 }
 
 /// The server refused the write, and it had no effect.
 final class SendRefused extends SendResult {
   /// Creates a result. [code] says why, without private data.
   const SendRefused([this.code = 'rejected']);
+
+  /// Why.
+  final String code;
+}
+
+/// The server refused the whole request, and not because of this write, for
+/// example because the app is too old. The write had no effect.
+///
+/// It stays and is sent again. If all writes of the request have this result,
+/// all sending waits, longer each time, and [SyncStatus.failure] is a
+/// [RejectedFailure] with the [code].
+final class SendPostponed extends SendResult {
+  /// Creates a result. [code] says why, without private data.
+  const SendPostponed(this.code, {this.retryAfter});
+
+  /// Why.
+  final String code;
+
+  /// How long to wait at least.
+  final Duration? retryAfter;
+}
+
+/// The server did a part of the write, or nobody can tell what it did, and
+/// sending it again would not help.
+///
+/// The write becomes [OutboxStatus.uncertain] at once and stays on screen until
+/// somebody calls [SyncEngine.settle].
+final class SendUncertain extends SendResult {
+  /// Creates a result. [code] says why, without private data.
+  const SendUncertain([this.code = 'uncertain']);
 
   /// Why.
   final String code;
@@ -156,11 +203,12 @@ final class PullPage {
   /// Creates a page.
   ///
   /// [cursor] says where to go on, and must change with each page. [hasMore] says
-  /// whether there is more to read now.
+  /// whether there is more to read now. [total] is for [SyncStatus.downloads].
   const PullPage(
     this.records, {
     required String this.cursor,
     this.hasMore = false,
+    this.total,
   }) : isExpired = false;
 
   /// Says that the server no longer knows the cursor. Everything is read again,
@@ -169,6 +217,7 @@ final class PullPage {
     : records = const [],
       cursor = null,
       hasMore = false,
+      total = null,
       isExpired = true;
 
   /// The changed records, oldest change first.
@@ -179,6 +228,10 @@ final class PullPage {
 
   /// Whether there is more.
   final bool hasMore;
+
+  /// How many records all pages of a complete download have together, if the
+  /// server says so. It is enough if one page has it.
+  final int? total;
 
   /// Whether the cursor is too old.
   final bool isExpired;

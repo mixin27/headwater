@@ -14,6 +14,7 @@ final class SyncPolicy {
     this.maxResolutions = 5,
     this.maxWaiting = 10000,
     this.keepFinished = const Duration(days: 7),
+    this.maxEffectDelay = const Duration(minutes: 10),
   });
 
   /// How many requests with writes run at once.
@@ -49,6 +50,10 @@ final class SyncPolicy {
   /// How long finished writes stay in the outbox, to look at them.
   final Duration keepFinished;
 
+  /// How long the effect of an accepted write is waited for. See
+  /// [SendAccepted.isEffectPending].
+  final Duration maxEffectDelay;
+
   void _validate() {
     if (maxRequests < 1 ||
         maxAttempts < 1 ||
@@ -61,10 +66,23 @@ final class SyncPolicy {
         baseDelay <= Duration.zero ||
         maxDelay < baseDelay ||
         (pullInterval ?? baseDelay) <= Duration.zero ||
-        keepFinished.isNegative) {
+        keepFinished.isNegative ||
+        maxEffectDelay.isNegative) {
       throw const ConfigurationFailure('Times of a SyncPolicy are too short.');
     }
   }
+}
+
+/// How far a complete download of a [SyncFeed] is.
+final class DownloadProgress {
+  const DownloadProgress._(this.records, this.total);
+
+  /// How many records arrived.
+  final int records;
+
+  /// How many there are, or `null` if the server did not say so. See
+  /// [PullPage.total].
+  final int? total;
 }
 
 /// What a [SyncEngine] has to do and what holds it up.
@@ -76,6 +94,7 @@ final class SyncStatus {
     required this.needsSignIn,
     required this.pulledAt,
     required this.oldestAt,
+    required this.downloads,
   });
 
   /// How many entries there are, by status.
@@ -96,6 +115,10 @@ final class SyncStatus {
 
   /// When the oldest entry that still waits was made, in UTC.
   final DateTime? oldestAt;
+
+  /// The feeds that are being read from the start, by name: for the first time,
+  /// or again because a cursor was too old.
+  final Map<String, DownloadProgress> downloads;
 
   int _count(OutboxStatus status) => counts[status] ?? 0;
 

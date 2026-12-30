@@ -5,6 +5,9 @@ export CapacityFailure from headwater_core
 export ConfigurationFailure from headwater_core
 export DataFailure from headwater_core
 export DataScope from headwater_core
+final class DownloadProgress
+  int get records
+  int? get total
 export DurableSyncStore from headwater_core
 enum OnConflict
   OnConflict()
@@ -32,11 +35,12 @@ final class OutboxOperation
 export OutboxStatus from headwater_core
 final class PullPage
   List<RemoteRecord> get records
-  PullPage(List<RemoteRecord> records, {required String cursor, bool hasMore = false})
+  PullPage(List<RemoteRecord> records, {required String cursor, bool hasMore = false, int? total})
   PullPage.expired()
   String? get cursor
   bool get hasMore
   bool get isExpired
+  int? get total
 export QueryContext from headwater_core
 sealed class RecordChange
   RecordChange()
@@ -64,25 +68,34 @@ export RejectedFailure from headwater_core
 final class RemoteRecord
   Map<String, Object?>? get data
   RecordRef get ref
-  RemoteRecord(RecordRef ref, Map<String, Object?> data, {int? revision, Set<String> writes = const {}})
-  RemoteRecord.removed(RecordRef ref, {int? revision, Set<String> writes = const {}})
+  RemoteRecord(RecordRef ref, Map<String, Object?> data, {int? revision, Set<String> writes = const {}, Set<String> effectsOf = const {}})
+  RemoteRecord.removed(RecordRef ref, {int? revision, Set<String> writes = const {}, Set<String> effectsOf = const {}})
+  Set<String> get effectsOf
   Set<String> get writes
   int? get revision
 final class SendAccepted extends SendResult
   List<RemoteRecord> get records
   Map<RecordRef, String> get ids
-  SendAccepted({List<RemoteRecord> records = const [], Map<RecordRef, String> ids = const {}})
+  SendAccepted({List<RemoteRecord> records = const [], Map<RecordRef, String> ids = const {}, bool isEffectPending = false})
+  bool get isEffectPending
 final class SendConflict extends SendResult
   List<RemoteRecord> get records
   SendConflict(List<RemoteRecord> records)
 final class SendFailed extends SendResult
   SendFailed(SourceFailure failure)
   SourceFailure get failure
+final class SendPostponed extends SendResult
+  Duration? get retryAfter
+  SendPostponed(String code, {Duration? retryAfter})
+  String get code
 final class SendRefused extends SendResult
   SendRefused([String code = 'rejected'])
   String get code
 sealed class SendResult
   SendResult()
+final class SendUncertain extends SendResult
+  SendUncertain([String code = 'uncertain'])
+  String get code
 export StorageFailure from headwater_core
 final class SyncBackend
   Duration? get remembersFor
@@ -167,10 +180,11 @@ final class SyncPolicy
   Duration get baseDelay
   Duration get keepFinished
   Duration get maxDelay
+  Duration get maxEffectDelay
   Duration get pullTimeout
   Duration get sendTimeout
   Duration? get pullInterval
-  SyncPolicy({int maxRequests = 2, Duration sendTimeout = const Duration(seconds: 30), Duration pullTimeout = const Duration(seconds: 30), Duration? pullInterval = const Duration(minutes: 5), Duration baseDelay = const Duration(seconds: 1), Duration maxDelay = const Duration(minutes: 2), int maxAttempts = 5, int maxResolutions = 5, int maxWaiting = 10000, Duration keepFinished = const Duration(days: 7)})
+  SyncPolicy({int maxRequests = 2, Duration sendTimeout = const Duration(seconds: 30), Duration pullTimeout = const Duration(seconds: 30), Duration? pullInterval = const Duration(minutes: 5), Duration baseDelay = const Duration(seconds: 1), Duration maxDelay = const Duration(minutes: 2), int maxAttempts = 5, int maxResolutions = 5, int maxWaiting = 10000, Duration keepFinished = const Duration(days: 7), Duration maxEffectDelay = const Duration(minutes: 10)})
   int get maxAttempts
   int get maxRequests
   int get maxResolutions
@@ -186,6 +200,7 @@ final class SyncStatus
   DateTime? get oldestAt
   DateTime? get pulledAt
   Map<OutboxStatus, int> get counts
+  Map<String, DownloadProgress> get downloads
   bool get isDone
   bool get isSyncing
   bool get needsSignIn

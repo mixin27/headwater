@@ -99,6 +99,18 @@ This is for your own API. For a ready-made server, see
 | Conflicts | Counts a revision up by one with each change of a record. If `entry.revisionOf(record)` is not the current one, it returns `SendConflict` with its version |
 | Reading changes | Returns pages of changed and removed records with a cursor, and `PullPage.expired()` if the cursor is too old |
 
+If your server does not work like that, an adapter can say so:
+
+| The server | Return |
+|---|---|
+| Accepts a write, but changes the records later | `SendAccepted(isEffectPending: true)`, and name the write in `RemoteRecord.effectsOf` of the changed records |
+| Saves a write in parts | `effectsOf` instead of `writes`, so that one part does not count as all of it |
+| Refuses a whole request, for example from an old app | `SendPostponed('APP_TOO_OLD')` for each write. They stay, and `status.failure` has the code |
+| Did only a part, and sending it again does not help | `SendUncertain('code')`. Someone has to check |
+
+An effect that never arrives is waited for ten minutes. Then the server's data
+counts. `SyncPolicy.maxEffectDelay` changes that.
+
 It helps if `SendAccepted` holds the changed records, and if each record names the
 writes it contains.
 
@@ -118,6 +130,9 @@ someone has to check.
 
 `watchOutbox` lists them, for a screen where people can decide. Finished writes
 stay for seven days.
+
+While everything is read for the first time, `status.downloads` says how many
+records arrived.
 
 `OnConflict` settles conflicts of edits without asking: `keepMine`, `keepTheirs`,
 or `mergeFields` if both changed different fields. A record that someone removed

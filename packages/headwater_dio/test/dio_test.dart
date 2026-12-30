@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -97,7 +98,11 @@ void main() {
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((request) async {
         final tag = '"$stock"';
-        seen.add('${request.method} ${request.headers.value('if-none-match')}');
+        final body = await utf8.decodeStream(request);
+        seen.add(
+          '${request.method} ${request.headers.value('if-none-match')}'
+          '${request.uri.path == '/page' ? ' $body' : ''}',
+        );
         final response = request.response;
         response.headers.contentType = ContentType.json;
         if (request.uri.path == '/broken') {
@@ -148,6 +153,21 @@ void main() {
       expect(client.peek(item).isStale, isTrue);
       expect(await client.refresh(item), 9);
       expect(seen, ['GET null', 'GET "10"', 'POST null', 'GET "10"']);
+    });
+
+    test('can read with a POST and a body', () async {
+      final query = DataQuery<int>.withInfo(
+        key: QueryKey(['page']),
+        fetcher: (context) => api.fetchQuery(
+          context,
+          '/page',
+          method: 'POST',
+          data: {'size': 500},
+          decode: readStock,
+        ),
+      );
+      expect(await client.fetch(query), 9);
+      expect(seen, ['POST null {"size":500}']);
     });
 
     test('reports JSON it cannot parse', () async {
