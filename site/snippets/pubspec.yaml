@@ -9,7 +9,7 @@ environment:
   flutter: ">=3.38.1"
 
 dependencies:
-  dio: ^5.9.0
+  dio: ^5.12.0
   drift: ^2.34.0
   flutter:
     sdk: flutter

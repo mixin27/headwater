@@ -16,7 +16,7 @@ environment:
   sdk: ^3.10.0
 
 dependencies:
-  dio: ^5.9.0
+  dio: ^5.12.0
   headwater_core: ^0.1.0-dev.1
   http_parser: ^4.0.0
 
