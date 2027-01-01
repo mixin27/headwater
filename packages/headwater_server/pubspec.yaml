@@ -19,7 +19,7 @@ environment:
 dependencies:
   clock: ^1.1.1
   crypto: ^3.0.3
-  postgres: ^3.8.0
+  postgres: ^3.9.0
   shelf: ^1.4.1
 
 dev_dependencies:
