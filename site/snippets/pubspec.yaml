@@ -22,7 +22,7 @@ dependencies:
   headwater_protocol: ^0.1.0-dev.1
   headwater_server: ^0.1.0-dev.1
   headwater_sync: ^0.1.0-dev.1
-  postgres: ^3.8.0
+  postgres: ^3.9.0
   shelf: ^1.4.1
   web_socket_channel: ^3.0.0
 
